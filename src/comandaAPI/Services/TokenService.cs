@@ -49,6 +49,10 @@ public class TokenService : ITokenService
         return Convert.ToBase64String(secureRandomBytes);
     }
 
+    // The token is 128 random bytes, so a plain SHA-256 is enough: there is nothing to guess.
+    public string HashRefreshToken(string refreshToken) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(refreshToken)));
+
     public ClaimsPrincipal GetPrincipalFromExpiredToken(string token, IConfiguration config)
     {
         var secretKey = config["JWT:SecretKey"] ?? throw new InvalidOperationException("Invalid Key");

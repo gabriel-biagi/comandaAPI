@@ -9,6 +9,7 @@ using comandaAPI.Infrastructure.Data.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using SignInResult = Microsoft.AspNetCore.Identity.SignInResult;
 
 namespace comandaAPI.Controllers;
 
@@ -17,6 +18,7 @@ namespace comandaAPI.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly ITokenService _tokenService;
     private readonly IConfiguration _configuration;
     private readonly ILogger<AuthController> _logger;
@@ -25,6 +27,7 @@ public class AuthController : ControllerBase
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
+        SignInManager<ApplicationUser> signInManager,
         IConfiguration configuration,
         ITokenService tokenService,
         ILogger<AuthController> logger,
@@ -32,6 +35,7 @@ public class AuthController : ControllerBase
         ComandaDbContext context)
     {
         _userManager = userManager;
+        _signInManager = signInManager;
         _configuration = configuration;
         _tokenService = tokenService;
         _logger = logger;
@@ -45,65 +49,31 @@ public class AuthController : ControllerBase
         try
         {
             var user = await _userManager.FindByNameAsync(request.Username);
-            if (user is null)
+            var signInResult = user is null
+                ? SignInResult.Failed
+                : await _signInManager.CheckPasswordSignInAsync(user, request.Password, lockoutOnFailure: true);
+
+            if (user is null || !signInResult.Succeeded)
             {
-                _logger.LogWarning("Login attempt failed for non-existent user {Username}", request.Username);
-                return Unauthorized(new LoginResponse { Success = false, Message = "Invalid credentials" });
+                // Unknown and locked out users skip the password check. Hashing here keeps the
+                // response time similar, so it does not reveal which users exist.
+                if (user is null || signInResult.IsLockedOut)
+                    _userManager.PasswordHasher.HashPassword(new ApplicationUser(), request.Password);
+
+                _logger.LogWarning(
+                    "Login attempt failed for user {Username}. User exists: {UserExists}, locked out: {IsLockedOut}",
+                    request.Username,
+                    user is not null,
+                    signInResult.IsLockedOut);
+
+                return Unauthorized(new LoginResponse
+                {
+                    Success = false,
+                    Message = "Usuário ou senha inválidos, ou conta temporariamente bloqueada."
+                });
             }
 
-            var isPasswordValid = await _userManager.CheckPasswordAsync(user, request.Password);
-            if (!isPasswordValid)
-                return Unauthorized(new LoginResponse { Success = false, Message = "Invalid credentials" });
-
-            var authClaims = new List<Claim>
-            {
-                new Claim(ClaimTypes.Name, user.UserName!),
-                new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-                new Claim(ClaimTypes.NameIdentifier, user.Id)
-            };
-
-            var userRoles = await _userManager.GetRolesAsync(user);
-            foreach (var userRole in userRoles)
-                authClaims.Add(new Claim(ClaimTypes.Role, userRole));
-
-            var accessToken = _tokenService.GenerateAccessToken(authClaims, _configuration);
-            var accessTokenString = new JwtSecurityTokenHandler().WriteToken(accessToken);
-
-            Response.Cookies.Append("accessToken", accessTokenString, new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = !HttpContext.RequestServices
-                .GetRequiredService<IWebHostEnvironment>()
-                .IsDevelopment(),
-                SameSite = SameSiteMode.Strict,
-                Expires = DateTime.UtcNow.AddMinutes(15)
-            });
-
-            var refreshTokenString = _tokenService.GenerateRefreshToken();
-            _ = int.TryParse(_configuration["JWT:RefreshTokenValidityInDays"], out int refreshTokenValidityInDays);
-
-            var refreshTokenEntity = new RefreshTokenEntity
-            {
-                Id = Guid.NewGuid(),
-                UserId = user.Id,
-                HashedToken = refreshTokenString,
-                ExpiresAt = DateTime.UtcNow.AddDays(refreshTokenValidityInDays),
-                CreatedAt = DateTime.UtcNow
-            };
-
-            await _repo.AddAsync(refreshTokenEntity);
-            await _repo.SaveChangesAsync();
-
-            Response.Cookies.Append("refreshToken", refreshTokenString, new CookieOptions
-            {
-                HttpOnly = true,
-                Secure = !HttpContext.RequestServices
-                .GetRequiredService<IWebHostEnvironment>()
-                .IsDevelopment(),
-                SameSite = SameSiteMode.Strict,
-                Path = "/",
-                Expires = DateTime.UtcNow.AddDays(refreshTokenValidityInDays)
-            });
+            await StartSessionAsync(user);
 
             _logger.LogInformation("User {Username} logged in successfully", request.Username);
             return Ok(new LoginResponse { Success = true, Message = "Login successful" });
@@ -126,10 +96,9 @@ public class AuthController : ControllerBase
             return Unauthorized(new { error = "User not authenticated" });
         }
 
-        await _repo.RemoveByUserIdAsync(userId);
-        Response.Cookies.Delete("accessToken");
-        Response.Cookies.Delete("refreshToken");
-        _logger.LogInformation("User {UserId} logged out successfully", userId);
+        await _repo.RemoveAllByUserIdAsync(userId);
+        DeleteAuthCookies();
+        _logger.LogInformation("User {UserId} logged out from all devices", userId);
         return Ok("Logged out successfully");
     }
 
@@ -150,7 +119,7 @@ public class AuthController : ControllerBase
         if (!Request.Cookies.TryGetValue("refreshToken", out var refreshToken))
             return Unauthorized(new { error = "Refresh token is missing" });
 
-        var refreshTokenEntity = await _repo.GetByHashedTokenAsync(refreshToken);
+        var refreshTokenEntity = await _repo.GetByHashedTokenAsync(_tokenService.HashRefreshToken(refreshToken));
         if (refreshTokenEntity is null)
             return Unauthorized(new { error = "Invalid or expired refresh token" });
 
@@ -158,57 +127,9 @@ public class AuthController : ControllerBase
         if (user is null)
             return Unauthorized(new { error = "User not found" });
 
-        var authClaims = new List<Claim>
-        {
-            new Claim(ClaimTypes.Name, user.UserName!),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
-            new Claim(ClaimTypes.NameIdentifier, user.Id)
-        };
-
-        var userRoles = await _userManager.GetRolesAsync(user);
-        foreach (var userRole in userRoles)
-            authClaims.Add(new Claim(ClaimTypes.Role, userRole));
-
-        var newAccessToken = _tokenService.GenerateAccessToken(authClaims, _configuration);
-        _ = int.TryParse(_configuration["JWT:TokenValidityInMinutes"], out int tokenValidityInMinutes);
-        var newAccessTokenString = new JwtSecurityTokenHandler().WriteToken(newAccessToken);
-
-        Response.Cookies.Append("accessToken", newAccessTokenString, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = !HttpContext.RequestServices
-            .GetRequiredService<IWebHostEnvironment>()
-            .IsDevelopment(),
-            SameSite = SameSiteMode.Strict,
-            Expires = DateTime.UtcNow.AddMinutes(tokenValidityInMinutes)
-        });
-
+        // Saved together with the new token by StartSessionAsync.
         await _repo.RemoveAsync(refreshTokenEntity);
-
-        var newRefreshTokenString = _tokenService.GenerateRefreshToken();
-        _ = int.TryParse(_configuration["JWT:RefreshTokenValidityInDays"], out int refreshTokenValidityInDays);
-
-        var newRefreshTokenEntity = new RefreshTokenEntity
-        {
-            Id = Guid.NewGuid(),
-            UserId = user.Id,
-            HashedToken = newRefreshTokenString,
-            ExpiresAt = DateTime.UtcNow.AddDays(refreshTokenValidityInDays),
-            CreatedAt = DateTime.UtcNow
-        };
-
-        await _repo.AddAsync(newRefreshTokenEntity);
-        await _repo.SaveChangesAsync();
-
-        Response.Cookies.Append("refreshToken", newRefreshTokenString, new CookieOptions
-        {
-            HttpOnly = true,
-            Secure = !HttpContext.RequestServices
-            .GetRequiredService<IWebHostEnvironment>()
-            .IsDevelopment(),
-            SameSite = SameSiteMode.Strict,
-            Expires = DateTime.UtcNow.AddDays(refreshTokenValidityInDays)
-        });
+        await StartSessionAsync(user);
 
         return Ok(new { message = "Access token refreshed successfully" });
     }
@@ -262,11 +183,72 @@ public class AuthController : ControllerBase
         if (user == null)
             return BadRequest(new { error = "User not found" });
 
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
         var result = await _userManager.ChangePasswordAsync(user, request.CurrentPassword, request.NewPassword);
 
         if (!result.Succeeded)
             return BadRequest(result.Errors);
 
+        await _repo.RemoveAllByUserIdAsync(user.Id);
+        await transaction.CommitAsync();
+
+        DeleteAuthCookies();
+        _logger.LogInformation("User {UserId} changed the password and was logged out from all devices", user.Id);
         return Ok("Password changed successfully");
+    }
+
+    // Used by login and refresh. Only the hash of the refresh token is stored: the original
+    // value exists only in the user's cookie.
+    private async Task StartSessionAsync(ApplicationUser user)
+    {
+        var authClaims = new List<Claim>
+        {
+            new Claim(ClaimTypes.Name, user.UserName!),
+            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new Claim(ClaimTypes.NameIdentifier, user.Id)
+        };
+
+        var userRoles = await _userManager.GetRolesAsync(user);
+        foreach (var userRole in userRoles)
+            authClaims.Add(new Claim(ClaimTypes.Role, userRole));
+
+        var accessToken = _tokenService.GenerateAccessToken(authClaims, _configuration);
+        var refreshToken = _tokenService.GenerateRefreshToken();
+        var now = DateTime.UtcNow;
+        var refreshTokenExpiresAt = now.AddDays(_configuration.GetValue<int>("JWT:RefreshTokenValidityInDays"));
+
+        await _repo.AddAsync(new RefreshTokenEntity
+        {
+            Id = Guid.NewGuid(),
+            UserId = user.Id,
+            HashedToken = _tokenService.HashRefreshToken(refreshToken),
+            ExpiresAt = refreshTokenExpiresAt,
+            CreatedAt = now
+        });
+        await _repo.SaveChangesAsync();
+
+        AppendAuthCookie("accessToken", new JwtSecurityTokenHandler().WriteToken(accessToken), accessToken.ValidTo);
+        AppendAuthCookie("refreshToken", refreshToken, refreshTokenExpiresAt);
+    }
+
+    private void AppendAuthCookie(string name, string value, DateTime expiresAt)
+    {
+        var environment = HttpContext.RequestServices.GetRequiredService<IWebHostEnvironment>();
+
+        Response.Cookies.Append(name, value, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = !environment.IsDevelopment(),
+            SameSite = SameSiteMode.Strict,
+            Path = "/",
+            Expires = expiresAt
+        });
+    }
+
+    private void DeleteAuthCookies()
+    {
+        Response.Cookies.Delete("accessToken");
+        Response.Cookies.Delete("refreshToken");
     }
 }

@@ -487,5 +487,6 @@ $RECYCLE.BIN/
 appsettings.*.json
 
 *.db
+*.db-*
 obj/
 bin/

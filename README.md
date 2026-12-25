@@ -253,12 +253,16 @@ Novos tokens + rotação do Refresh Token
 - Access Token: **15 minutos**
 - Refresh Token: **7 dias**
 - Tokens armazenados em cookies `HttpOnly`
-- Refresh Tokens persistidos no SQLite
+- Refresh Tokens persistidos no SQLite apenas como hash SHA-256
 - Rotação do Refresh Token após utilização
+- Conta bloqueada por **5 minutos** após **5 senhas erradas**; sessões já abertas continuam funcionando
+- Logout e troca de senha encerram as sessões do usuário em **todos os aparelhos**
 - Roles através do ASP.NET Core Identity
 - Endpoints protegidos com `[Authorize]`
 
 O usuário `Admin` inicial e as roles `Admin` e `Employee` são criados através do **Identity Seeder**, evitando depender de credenciais fixas no código. Usuários cadastrados por `/api/auth/register` recebem a role `Employee`.
+
+> Ao encerrar as sessões, um Access Token já emitido para outro aparelho ainda vale até expirar, em no máximo 15 minutos. Depois disso, é preciso entrar novamente.
 
 ---
 
@@ -444,6 +448,9 @@ A API precisa ser acessada por **HTTPS**: fora do ambiente de desenvolvimento, o
 - [x] ASP.NET Core Identity
 - [x] JWT + Refresh Token
 - [x] Renovação automática de autenticação
+- [x] Hash dos Refresh Tokens armazenados
+- [x] Bloqueio de conta por tentativas de login
+- [x] Encerramento de sessões em todos os aparelhos
 - [x] Tratamento global de exceções
 - [x] Tratamento de falhas de serviços externos
 - [x] SQLite + Entity Framework Core
@@ -455,8 +462,8 @@ A API precisa ser acessada por **HTTPS**: fora do ambiente de desenvolvimento, o
 
 ### Próximos passos
 
-- [ ] Hash dos Refresh Tokens armazenados
-- [ ] Rate limiting
+- [ ] Rate limiting por IP
+- [ ] Limpeza dos Refresh Tokens expirados
 - [ ] Histórico de comandas
 - [ ] Refinamento dos prompts e validação da resposta da IA
 

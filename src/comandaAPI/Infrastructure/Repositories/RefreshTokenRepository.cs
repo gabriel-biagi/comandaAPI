@@ -13,10 +13,10 @@ public class RefreshTokenRepository : IRefreshTokenRepository
         _context = context;
     }
 
-    public async Task<RefreshTokenEntity?> GetByHashedTokenAsync(string token)
+    public async Task<RefreshTokenEntity?> GetByHashedTokenAsync(string hashedToken)
     {
         return await _context.RefreshTokens
-            .FirstOrDefaultAsync(rt => rt.HashedToken == token && rt.ExpiresAt > DateTime.UtcNow);
+            .FirstOrDefaultAsync(rt => rt.HashedToken == hashedToken && rt.ExpiresAt > DateTime.UtcNow);
     }
 
     public async Task AddAsync(RefreshTokenEntity entity)
@@ -34,14 +34,11 @@ public class RefreshTokenRepository : IRefreshTokenRepository
         await _context.SaveChangesAsync();
     }
 
-    public async Task RemoveByUserIdAsync(string userId)
+    // Runs immediately, without SaveChangesAsync, and joins the current transaction if there is one.
+    public async Task RemoveAllByUserIdAsync(string userId)
     {
-        var rt = await _context.RefreshTokens
-        .FirstOrDefaultAsync(rt => rt.UserId == userId);
-        if (rt != null)
-        {
-            _context.RefreshTokens.Remove(rt);
-            await SaveChangesAsync();
-        }
+        await _context.RefreshTokens
+            .Where(rt => rt.UserId == userId)
+            .ExecuteDeleteAsync();
     }
 }
