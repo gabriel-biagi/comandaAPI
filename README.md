@@ -75,7 +75,7 @@ A IA atua como **extratora de informações**. O resultado passa por uma etapa d
 - Access Token e Refresh Token em **cookies HttpOnly**
 - Renovação automática e rotação de Refresh Tokens
 - Persistência de Refresh Tokens com Entity Framework Core
-- Bootstrap automático do usuário e role `Admin`
+- Bootstrap automático do usuário `Admin` e das roles `Admin` e `Employee`
 - Tratamento global de exceções
 - Tratamento específico para falhas de serviços externos
 - Logs estruturados para investigação de erros da Groq
@@ -258,7 +258,7 @@ Novos tokens + rotação do Refresh Token
 - Roles através do ASP.NET Core Identity
 - Endpoints protegidos com `[Authorize]`
 
-O usuário e a role `Admin` inicial são configurados através do **Identity Seeder**, evitando depender de credenciais fixas no código.
+O usuário `Admin` inicial e as roles `Admin` e `Employee` são criados através do **Identity Seeder**, evitando depender de credenciais fixas no código. Usuários cadastrados por `/api/auth/register` recebem a role `Employee`.
 
 ---
 
@@ -351,6 +351,7 @@ O endpoint de processamento de comandas exige autenticação.
 
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
 - Para usar a solution `comandaAPI.slnx` pela linha de comando: .NET SDK 9.0.200 ou superior
+- EF Core CLI para criar o banco: `dotnet tool install --global dotnet-ef`
 - Chave da [Groq Cloud API](https://console.groq.com/)
 - Opcional: RawBT + impressora Bluetooth ESC/POS
 
@@ -366,7 +367,19 @@ dotnet user-secrets set "Admin:Username" "SEU_ADMIN"
 dotnet user-secrets set "Admin:Password" "SUA_SENHA"
 ```
 
+`JWT:SecretKey` precisa ter pelo menos 32 bytes. As configurações que não são sensíveis (emissor, audiência e validade dos tokens) ficam em `src/comandaAPI/appsettings.json`.
+
+Se alguma configuração obrigatória estiver ausente ou inválida, a API não inicia e informa quais corrigir.
+
 > **Nunca adicione chaves de API, senhas, tokens ou outros secrets diretamente ao repositório.**
+
+### Criar o banco
+
+Ainda em `src/comandaAPI`, aplique as migrations. Repita o comando sempre que houver uma migration nova:
+
+```bash
+dotnet ef database update
+```
 
 ### Executar
 
@@ -376,9 +389,45 @@ Ainda em `src/comandaAPI`:
 dotnet run --launch-profile http
 ```
 
+A interface fica em `http://localhost:5084/index.html`.
+
 Durante o desenvolvimento, a aplicação pode ser acessada localmente ou através do IP da máquina na rede local para testes em dispositivos móveis.
 
 O Swagger fica disponível durante o desenvolvimento.
+
+### Testes
+
+A partir da raiz do repositório:
+
+```bash
+dotnet test tests/comandaAPI.Tests
+```
+
+### Produção
+
+Em produção os User Secrets não são carregados. Defina as variáveis de ambiente:
+
+| Variável | Obrigatória | Descrição |
+|---|---|---|
+| `GroqApiKey` | Sim | Chave da Groq Cloud API |
+| `JWT__SecretKey` | Sim | Chave de assinatura dos tokens, com pelo menos 32 bytes |
+| `Admin__Username` | Sim | Usuário administrador inicial |
+| `Admin__Password` | Sim | Senha do administrador inicial |
+| `JWT__ValidIssuer` | Não | Substitui o emissor do `appsettings.json` |
+| `JWT__ValidAudience` | Não | Substitui a audiência do `appsettings.json` |
+
+Publique a API e gere o executável que aplica as migrations, a partir de `src/comandaAPI`:
+
+```bash
+dotnet publish -c Release -o publish
+dotnet ef migrations bundle -o publish/efbundle.exe
+```
+
+No Linux, use `publish/efbundle` como nome do executável.
+
+No servidor, com as variáveis definidas, execute o `efbundle` dentro da pasta publicada **antes** de iniciar a nova versão. O arquivo `comanda.db` é criado na pasta em que o comando é executado, e a API deve ser iniciada nessa mesma pasta.
+
+A API precisa ser acessada por **HTTPS**: fora do ambiente de desenvolvimento, os cookies de autenticação são enviados apenas em conexões seguras.
 
 ---
 

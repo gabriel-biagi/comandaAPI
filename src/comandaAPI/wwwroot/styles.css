@@ -308,7 +308,7 @@ textarea[readonly] {
     font-variant-numeric: tabular-nums;
 }
 
-/* O HTML tem style="height: 80px" nesse campo; o min-height garante uma área confortável */
+/* O min-height garante uma área confortável para o endereço */
 .modal-body textarea {
     min-height: 5.5rem;
 }

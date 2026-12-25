@@ -1,4 +1,5 @@
-const API_URL = 'http://192.168.2.76:5084';
+// O frontend é servido pela própria API: caminho relativo funciona em qualquer host.
+const API_URL = '';
 
 // ========== FETCH COM AUTO-REFRESH ==========
 
@@ -259,7 +260,7 @@ function preencherModal(comanda) {
     editFormaPagamento.value = comanda.formaDePagamento || '';
     editEndereco.value = comanda.endereço || '';
 
-    pedidosList.innerHTML = '';
+    pedidosList.replaceChildren();
     
     if (comanda.pedidos && comanda.pedidos.length > 0) {
         comanda.pedidos.forEach((pedido, index) => {
@@ -268,69 +269,82 @@ function preencherModal(comanda) {
     }
 }
 
-function adicionarPedidoCard(pedido = null, index = null) {
-    const id = index !== null ? index : Date.now();
-    const pedidoCard = document.createElement('div');
-    pedidoCard.className = 'pedido-card';
-    pedidoCard.id = `pedido-${id}`;
+// Os dados do pedido vêm da mensagem do cliente. Monte os elementos pelo DOM (value e
+// textContent) e nunca com HTML em string, para que o conteúdo não seja executado.
 
-    const item = pedido?.item || '';
-    const tamanho = pedido?.tamanho || '';
-    const acompanhamentos = pedido?.acompanhamentos || [];
-
-    pedidoCard.innerHTML = `
-        <div class="pedido-header">
-            <h3>Pedido ${index !== null ? index + 1 : ''}</h3>
-            <button type="button" class="btn-remover-pedido" onclick="removerPedido(${id})">Remover</button>
-        </div>
-
-        <div class="input-group">
-            <label>Item</label>
-            <input type="text" class="pedido-item" value="${item}" placeholder="Ex: Marmita, Copo">
-        </div>
-
-        <div class="input-group">
-            <label>Tamanho</label>
-            <input type="text" class="pedido-tamanho" value="${tamanho}" placeholder="Ex: dupla, grande">
-        </div>
-
-        <div class="input-group">
-            <label>Acompanhamentos</label>
-            <div class="acompanhamentos-list" id="acompanhamentos-${id}">
-                ${acompanhamentos.map((acomp, i) => `
-                    <div class="acompanhamento-item">
-                        <input type="text" value="${acomp}" placeholder="Acompanhamento">
-                        <button type="button" class="btn-remover-acompanhamento" onclick="removerAcompanhamento(${id}, ${i})">-</button>
-                    </div>
-                `).join('')}
-            </div>
-            <button type="button" class="btn-adicionar-acompanhamento" onclick="adicionarAcompanhamento(${id})">+ Adicionar Acompanhamento</button>
-        </div>
-    `;
-
-    pedidosList.appendChild(pedidoCard);
+function criarInput(valor, placeholder) {
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.value = valor;
+    input.placeholder = placeholder;
+    return input;
 }
 
-function removerPedido(id) {
-    const card = document.getElementById(`pedido-${id}`);
-    if (card) card.remove();
+function criarBotao(texto, classe, aoClicar) {
+    const botao = document.createElement('button');
+    botao.type = 'button';
+    botao.className = classe;
+    botao.textContent = texto;
+    botao.addEventListener('click', aoClicar);
+    return botao;
 }
 
-function adicionarAcompanhamento(pedidoId) {
-    const acompList = document.getElementById(`acompanhamentos-${pedidoId}`);
+function criarGrupo(rotulo, ...elementos) {
+    const grupo = document.createElement('div');
+    grupo.className = 'input-group';
+
+    const label = document.createElement('label');
+    label.textContent = rotulo;
+
+    grupo.append(label, ...elementos);
+    return grupo;
+}
+
+function criarAcompanhamento(valor, placeholder) {
     const acompItem = document.createElement('div');
     acompItem.className = 'acompanhamento-item';
-    acompItem.innerHTML = `
-        <input type="text" placeholder="Novo acompanhamento">
-        <button type="button" class="btn-remover-acompanhamento" onclick="this.parentElement.remove()">-</button>
-    `;
-    acompList.appendChild(acompItem);
+    acompItem.append(
+        criarInput(valor, placeholder),
+        criarBotao('-', 'btn-remover-acompanhamento', () => acompItem.remove())
+    );
+    return acompItem;
 }
 
-function removerAcompanhamento(pedidoId, index) {
-    const acompList = document.getElementById(`acompanhamentos-${pedidoId}`);
-    const items = acompList.querySelectorAll('.acompanhamento-item');
-    if (items[index]) items[index].remove();
+function adicionarPedidoCard(pedido = null, index = null) {
+    const pedidoCard = document.createElement('div');
+    pedidoCard.className = 'pedido-card';
+
+    const titulo = document.createElement('h3');
+    titulo.textContent = `Pedido ${index !== null ? index + 1 : ''}`;
+
+    const header = document.createElement('div');
+    header.className = 'pedido-header';
+    header.append(titulo, criarBotao('Remover', 'btn-remover-pedido', () => pedidoCard.remove()));
+
+    const itemInput = criarInput(pedido?.item || '', 'Ex: Marmita, Copo');
+    itemInput.className = 'pedido-item';
+
+    const tamanhoInput = criarInput(pedido?.tamanho || '', 'Ex: dupla, grande');
+    tamanhoInput.className = 'pedido-tamanho';
+
+    const acompList = document.createElement('div');
+    acompList.className = 'acompanhamentos-list';
+    acompList.append(
+        ...(pedido?.acompanhamentos || []).map(acomp => criarAcompanhamento(acomp, 'Acompanhamento'))
+    );
+
+    const btnAdicionar = criarBotao('+ Adicionar Acompanhamento', 'btn-adicionar-acompanhamento', () => {
+        acompList.append(criarAcompanhamento('', 'Novo acompanhamento'));
+    });
+
+    pedidoCard.append(
+        header,
+        criarGrupo('Item', itemInput),
+        criarGrupo('Tamanho', tamanhoInput),
+        criarGrupo('Acompanhamentos', acompList, btnAdicionar)
+    );
+
+    pedidosList.appendChild(pedidoCard);
 }
 
 btnAdicionarPedido.addEventListener('click', () => {

@@ -21,19 +21,22 @@ public class AuthController : ControllerBase
     private readonly IConfiguration _configuration;
     private readonly ILogger<AuthController> _logger;
     private readonly IRefreshTokenRepository _repo;
+    private readonly ComandaDbContext _context;
 
     public AuthController(
         UserManager<ApplicationUser> userManager,
         IConfiguration configuration,
         ITokenService tokenService,
         ILogger<AuthController> logger,
-        IRefreshTokenRepository repo)
+        IRefreshTokenRepository repo,
+        ComandaDbContext context)
     {
         _userManager = userManager;
         _configuration = configuration;
         _tokenService = tokenService;
         _logger = logger;
         _repo = repo;
+        _context = context;
     }
 
     [HttpPost("login")]
@@ -225,6 +228,9 @@ public class AuthController : ControllerBase
             SecurityStamp = Guid.NewGuid().ToString()
         };
 
+        // User and role are saved together: without the commit, nothing is persisted.
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
         var result = await _userManager.CreateAsync(user, request.Password);
 
         if (!result.Succeeded)
@@ -236,10 +242,11 @@ public class AuthController : ControllerBase
         var userRole = await _userManager.AddToRoleAsync(user, "Employee");
         if (!userRole.Succeeded)
         {
-            await _userManager.DeleteAsync(user); // Rollback user creation if role assignment fails
             _logger.LogError("Failed to assign role to user {UserName}: {Errors}", request.UserName, string.Join(", ", userRole.Errors.Select(e => e.Description)));
             return BadRequest(new RegisterResponse { Success = false, Message = string.Join(", ", userRole.Errors.Select(e => e.Description)) });
         }
+
+        await transaction.CommitAsync();
 
         _logger.LogInformation("User {UserName} created successfully with role Employee", request.UserName);
         return Ok(new RegisterResponse { Success = true, Message = "User created successfully" });

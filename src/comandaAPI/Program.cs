@@ -1,4 +1,5 @@
 using System.Text;
+using comandaAPI.Infrastructure.Configuration;
 using comandaAPI.Infrastructure.Data.Context;
 using comandaAPI.Infrastructure.Data.Entities;
 using comandaAPI.Services;
@@ -19,6 +20,8 @@ if (builder.Environment.IsDevelopment())
     builder.Configuration.AddUserSecrets<Program>();
 }
 
+RequiredSettings.Validate(builder.Configuration);
+
 builder.Services.AddControllers();
 builder.Services.AddHttpClient();
 builder.Services.AddEndpointsApiExplorer();
@@ -35,10 +38,7 @@ builder.Services.AddIdentity<ApplicationUser, IdentityRole>()
     .AddDefaultTokenProviders();
 
 var jwtSettings = builder.Configuration.GetSection("JWT");
-var secretKey = jwtSettings["SecretKey"];
-
-if (string.IsNullOrEmpty(secretKey))
-    throw new InvalidOperationException("JWT SecretKey não configurado. Configure via 'dotnet user-secrets set \"JWT:SecretKey\" \"sua_chave\"'");
+var secretKey = jwtSettings["SecretKey"]!;
 
 builder.Services.AddAuthentication(options =>
     {
@@ -75,9 +75,6 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddScoped<ITokenService, TokenService>();
 
-var allowedOrigins = builder.Configuration.GetSection("AllowedOrigins").Get<string[]>()
-    ?? new[] { "http://localhost:5084", "http://127.0.0.1:5084" };
-
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Cookie.HttpOnly = true;
@@ -103,9 +100,15 @@ using (var scope = app.Services.CreateScope())
         configuration);
 }
 
-app.UseCors();
+// Blocks inline and third-party scripts on the frontend, so injected content cannot run.
+const string contentSecurityPolicy =
+    "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
-app.UseStaticFiles();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = context =>
+        context.Context.Response.Headers.ContentSecurityPolicy = contentSecurityPolicy
+});
 
 if (app.Environment.IsDevelopment())
 {
@@ -124,3 +127,5 @@ app.ConfigureExceptionHandler();
 app.MapControllers();
 
 await app.RunAsync();
+
+public partial class Program { }

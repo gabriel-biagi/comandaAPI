@@ -11,6 +11,7 @@ public static class IdentitySeeder
         IConfiguration configuration)
     {
         const string adminRole = "Admin";
+        string[] roles = [adminRole, "Employee"];
 
         string? adminUsername = configuration["Admin:Username"];
         string? adminPassword = configuration["Admin:Password"];
@@ -21,10 +22,12 @@ public static class IdentitySeeder
             throw new InvalidOperationException(
                 "The 'Admin:Username' and 'Admin:Password' settings are required.");
         }
-        if (!await roleManager.RoleExistsAsync(adminRole))
+        foreach (var role in roles)
         {
-            var roleResult = await roleManager.CreateAsync(
-                new IdentityRole(adminRole));
+            if (await roleManager.RoleExistsAsync(role))
+                continue;
+
+            var roleResult = await roleManager.CreateAsync(new IdentityRole(role));
 
             if (!roleResult.Succeeded)
             {
@@ -33,7 +36,7 @@ public static class IdentitySeeder
                     roleResult.Errors.Select(e => e.Description));
 
                 throw new InvalidOperationException(
-                    $"Unable to create role Admin: {errors}");
+                    $"Unable to create role {role}: {errors}");
             }
         }
         var adminUser = await userManager.FindByNameAsync(adminUsername);
