@@ -121,41 +121,46 @@ A IA atua como **extratora de informações**. O resultado passa por uma etapa d
 O projeto utiliza uma separação de responsabilidades baseada em **Controllers, Services, Repositories, Infrastructure e Middleware**.
 
 ```text
-ComandaProject/
+comandaAPI/
 │
-├── comandaAPI/                          # Projeto principal da API
-│   ├── Controllers/
-│   │   ├── AuthController.cs
-│   │   └── ComandaController.cs
-│   │
-│   ├── Services/
-│   │   ├── ComandaService.cs
-│   │   ├── TokenService.cs
-│   │   └── Interfaces/
-│   │
-│   ├── Infrastructure/
-│   │   ├── Data/
-│   │   │   ├── Context/
-│   │   │   ├── Entities/
-│   │   │   └── Seed/
-│   │   └── Repositories/
-│   │
-│   ├── Domain/
-│   │   └── Exception/
-│   │
-│   ├── Middlewares/
-│   ├── Models/
-│   │   └── DTOs/
-│   ├── Migrations/
-│   ├── wwwroot/
-│   ├── Program.cs
-│   ├── comandaAPI.csproj
-│   └── comandaAPI.sln
+├── src/
+│   └── comandaAPI/                      # Projeto principal da API
+│       ├── Controllers/
+│       │   ├── AuthController.cs
+│       │   └── ComandaController.cs
+│       │
+│       ├── Services/
+│       │   ├── ComandaService.cs
+│       │   ├── TokenService.cs
+│       │   └── Interfaces/
+│       │
+│       ├── Infrastructure/
+│       │   ├── Data/
+│       │   │   ├── Context/
+│       │   │   ├── Entities/
+│       │   │   └── Seed/
+│       │   └── Repositories/
+│       │
+│       ├── Domain/
+│       │   └── Exception/
+│       │
+│       ├── Middlewares/
+│       ├── Models/
+│       │   └── DTOs/
+│       ├── Migrations/
+│       ├── wwwroot/
+│       ├── Program.cs
+│       └── comandaAPI.csproj
 │
-└── comandaAPI.Tests/                    # Projeto de testes
-    ├── ServicesTests/
-    │   └── ComandaServiceTests.cs
-    └── comandaAPI.Tests.csproj
+├── tests/
+│   └── comandaAPI.Tests/                # Projeto de testes
+│       ├── ServicesTests/
+│       │   └── ComandaServiceTests.cs
+│       └── comandaAPI.Tests.csproj
+│
+├── comandaAPI.slnx                      # Solution
+├── LICENSE
+└── README.md
 ```
 
 ### Responsabilidades
@@ -345,14 +350,16 @@ O endpoint de processamento de comandas exige autenticação.
 ### Pré-requisitos
 
 - [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
+- Para usar a solution `comandaAPI.slnx` pela linha de comando: .NET SDK 9.0.200 ou superior
 - Chave da [Groq Cloud API](https://console.groq.com/)
 - Opcional: RawBT + impressora Bluetooth ESC/POS
 
 ### Configuração
 
-Utilize **User Secrets** para informações sensíveis:
+A partir da raiz do repositório, entre na pasta da API e utilize **User Secrets** para informações sensíveis:
 
 ```bash
+cd src/comandaAPI
 dotnet user-secrets set "GroqApiKey" "SUA_CHAVE"
 dotnet user-secrets set "JWT:SecretKey" "SUA_CHAVE_JWT"
 dotnet user-secrets set "Admin:Username" "SEU_ADMIN"
@@ -362,6 +369,8 @@ dotnet user-secrets set "Admin:Password" "SUA_SENHA"
 > **Nunca adicione chaves de API, senhas, tokens ou outros secrets diretamente ao repositório.**
 
 ### Executar
+
+Ainda em `src/comandaAPI`:
 
 ```bash
 dotnet run --launch-profile http
