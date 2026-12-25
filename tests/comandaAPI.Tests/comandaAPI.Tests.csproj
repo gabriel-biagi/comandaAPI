@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\comandaAPI\comandaAPI.csproj" />
+    <ProjectReference Include="..\..\src\comandaAPI\comandaAPI.csproj" />
   </ItemGroup>
 
 </Project>
