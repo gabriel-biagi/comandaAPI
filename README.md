@@ -393,7 +393,7 @@ Ainda em `src/comandaAPI`:
 dotnet run --launch-profile http
 ```
 
-A interface fica em `http://localhost:5084/index.html`.
+A interface fica em `http://localhost:5084`.
 
 Durante o desenvolvimento, a aplicação pode ser acessada localmente ou através do IP da máquina na rede local para testes em dispositivos móveis.
 

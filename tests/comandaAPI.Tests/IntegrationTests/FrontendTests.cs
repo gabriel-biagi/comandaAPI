@@ -3,6 +3,18 @@ namespace comandaAPI.Tests.IntegrationTests;
 public class FrontendTests
 {
     [Fact]
+    public async Task Root_MustOpenTheLoginPage()
+    {
+        await using var factory = new ComandaApiFactory();
+
+        var response = await factory.CreateHttpsClient().GetAsync("/");
+
+        response.EnsureSuccessStatusCode();
+        Assert.Contains("id=\"loginScreen\"", await response.Content.ReadAsStringAsync());
+        Assert.True(response.Headers.Contains("Content-Security-Policy"));
+    }
+
+    [Fact]
     public async Task AppJs_MustCallApiOnSameOrigin()
     {
         await using var factory = new ComandaApiFactory();

@@ -108,6 +108,8 @@ using (var scope = app.Services.CreateScope())
 const string contentSecurityPolicy =
     "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
+// Must run before UseStaticFiles: makes "/" serve index.html.
+app.UseDefaultFiles();
 app.UseStaticFiles(new StaticFileOptions
 {
     OnPrepareResponse = context =>
