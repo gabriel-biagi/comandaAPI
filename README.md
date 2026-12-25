@@ -462,6 +462,8 @@ A API precisa ser acessada por **HTTPS**: fora do ambiente de desenvolvimento, o
 
 ### Próximos passos
 
+- [ ] Painel administrativo, restrito ao `Admin`, para criar usuários e trocar senhas diretamente
+- [ ] Logins ativos no painel administrativo, para identificar acessos externos
 - [ ] Rate limiting por IP
 - [ ] Limpeza dos Refresh Tokens expirados
 - [ ] Histórico de comandas
