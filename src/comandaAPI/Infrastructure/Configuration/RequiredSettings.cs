@@ -1,4 +1,5 @@
 using System.Text;
+using Microsoft.Data.Sqlite;
 
 namespace comandaAPI.Infrastructure.Configuration;
 
@@ -12,6 +13,7 @@ public static class RequiredSettings
         "GroqApiKey",
         "Admin:Username",
         "Admin:Password",
+        "ConnectionStrings:Comanda",
         "JWT:SecretKey",
         "JWT:ValidIssuer",
         "JWT:ValidAudience"
@@ -26,7 +28,7 @@ public static class RequiredSettings
     /// <summary>
     /// Stops the startup when a required setting is missing or invalid, listing every problem at once.
     /// </summary>
-    public static void Validate(IConfiguration configuration)
+    public static void Validate(IConfiguration configuration, IHostEnvironment environment)
     {
         var errors = new List<string>();
 
@@ -49,11 +51,35 @@ public static class RequiredSettings
             errors.Add($"'JWT:SecretKey' deve ter pelo menos {MinimumSecretKeyBytes} bytes.");
         }
 
+        var connectionString = configuration.GetConnectionString("Comanda");
+        if (!string.IsNullOrWhiteSpace(connectionString) &&
+            !environment.IsDevelopment() &&
+            !HasFullPath(connectionString))
+        {
+            errors.Add(
+                "'ConnectionStrings:Comanda' deve ter o caminho completo do banco, fora da pasta do programa " +
+                @"(ex.: Data Source=C:\comanda\comanda.db ou Data Source=/var/lib/comanda/comanda.db).");
+        }
+
         if (errors.Count > 0)
         {
             throw new InvalidOperationException(
                 $"Configuração inválida: {string.Join(" ", errors)} " +
                 "Use 'dotnet user-secrets' em desenvolvimento ou variáveis de ambiente em produção (ex.: JWT__SecretKey).");
+        }
+    }
+
+    // A relative path depends on the folder where the API is started, and the default one is inside
+    // the published folder, which is replaced on every update.
+    private static bool HasFullPath(string connectionString)
+    {
+        try
+        {
+            return Path.IsPathFullyQualified(new SqliteConnectionStringBuilder(connectionString).DataSource);
+        }
+        catch (ArgumentException)
+        {
+            return false;
         }
     }
 }

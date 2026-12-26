@@ -27,9 +27,12 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
         ["GroqApiKey"] = "chave-falsa",
         ["JWT:SecretKey"] = "chave-de-teste-local-com-mais-de-32-bytes",
         ["Admin:Username"] = AdminUsername,
-        ["Admin:Password"] = AdminPassword
+        ["Admin:Password"] = AdminPassword,
+        // Required in Production, but not used: the in-memory database replaces it.
+        ["ConnectionStrings:Comanda"] = $"Data Source={Path.Combine(Path.GetTempPath(), "unused.db")}"
     };
 
+    private bool _useDatabaseFile;
     private HttpMessageHandler _groqHandler = new FakeGroqHandler();
 
     public ComandaApiFactory()
@@ -44,6 +47,14 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
     {
         _settings[key] = value;
         return this;
+    }
+
+    /// <summary>Uses the database file from the settings, as in production, instead of the in-memory one.</summary>
+    public ComandaApiFactory WithDatabaseFile(string path)
+    {
+        _useDatabaseFile = true;
+        // Without pooling, the file is released as soon as the host stops.
+        return WithSetting("ConnectionStrings:Comanda", $"Data Source={path};Pooling=False");
     }
 
     /// <summary>Replaces the network, so no test ever reaches the real Groq API.</summary>
@@ -79,8 +90,12 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
-            services.RemoveAll<DbContextOptions<ComandaDbContext>>();
-            services.AddDbContext<ComandaDbContext>(options => options.UseSqlite(_connection));
+            if (!_useDatabaseFile)
+            {
+                services.RemoveAll<DbContextOptions<ComandaDbContext>>();
+                services.AddDbContext<ComandaDbContext>(options => options.UseSqlite(_connection));
+            }
+
             services.AddHttpClient(string.Empty).ConfigurePrimaryHttpMessageHandler(() => _groqHandler);
         });
     }

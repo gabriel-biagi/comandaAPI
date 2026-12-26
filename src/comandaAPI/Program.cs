@@ -1,5 +1,6 @@
 using System.Text;
 using comandaAPI.Infrastructure.Configuration;
+using comandaAPI.Infrastructure.Data;
 using comandaAPI.Infrastructure.Data.Context;
 using comandaAPI.Infrastructure.Data.Entities;
 using comandaAPI.Services;
@@ -20,7 +21,7 @@ if (builder.Environment.IsDevelopment())
     builder.Configuration.AddUserSecrets<Program>();
 }
 
-RequiredSettings.Validate(builder.Configuration);
+RequiredSettings.Validate(builder.Configuration, builder.Environment);
 
 builder.Services.AddControllers();
 builder.Services.AddHttpClient();
@@ -28,7 +29,7 @@ builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
 builder.Services.AddDbContext<ComandaDbContext>(options =>
-    options.UseSqlite("Data Source=comanda.db"));
+    options.UseSqlite(builder.Configuration.GetConnectionString("Comanda")));
 
 builder.Services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
 builder.Services.AddScoped<IComandaService, ComandaService>();
@@ -93,6 +94,8 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var services = scope.ServiceProvider;
+
+    await DatabaseCheck.EnsureUpToDateAsync(services.GetRequiredService<ComandaDbContext>());
 
     var userManager = services.GetRequiredService<UserManager<ApplicationUser>>();
     var roleManager = services.GetRequiredService<RoleManager<IdentityRole>>();
