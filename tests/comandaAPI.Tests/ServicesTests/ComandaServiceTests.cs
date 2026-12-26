@@ -31,14 +31,14 @@ namespace comandaAPI.Tests.ServicesTests
                     ItExpr.IsAny<HttpRequestMessage>(),
                     ItExpr.IsAny<CancellationToken>()
                 )
-                .ReturnsAsync(new HttpResponseMessage
+                .ReturnsAsync(() => new HttpResponseMessage
                 {
                     StatusCode = statusCode
                 });
 
             var httpClient = new HttpClient(handlerMock.Object);
             var configMock = new Mock<IConfiguration>();
-            configMock.Setup(c => c["GROQ_API_KEY"]).Returns("chave-falsa");
+            configMock.Setup(c => c["GroqApiKey"]).Returns("chave-falsa");
             var loggerMock = new Mock<ILogger<ComandaService>>();
             var service = new ComandaService(httpClient, configMock.Object, loggerMock.Object);
 
@@ -104,7 +104,7 @@ namespace comandaAPI.Tests.ServicesTests
 
             var httpClient = new HttpClient(handlerMock.Object);
             var configMock = new Mock<IConfiguration>();
-            configMock.Setup(c => c["GROQ_API_KEY"]).Returns("chave-falsa");
+            configMock.Setup(c => c["GroqApiKey"]).Returns("chave-falsa");
             var loggerMock = new Mock<ILogger<ComandaService>>();
             var service = new ComandaService(httpClient, configMock.Object, loggerMock.Object);
 

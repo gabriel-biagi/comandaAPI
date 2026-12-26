@@ -30,6 +30,8 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
         ["Admin:Password"] = AdminPassword
     };
 
+    private HttpMessageHandler _groqHandler = new FakeGroqHandler();
+
     public ComandaApiFactory()
     {
         _connection.Open();
@@ -41,6 +43,13 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
     public ComandaApiFactory WithSetting(string key, string value)
     {
         _settings[key] = value;
+        return this;
+    }
+
+    /// <summary>Replaces the network, so no test ever reaches the real Groq API.</summary>
+    public ComandaApiFactory WithGroq(HttpMessageHandler handler)
+    {
+        _groqHandler = handler;
         return this;
     }
 
@@ -72,6 +81,7 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
         {
             services.RemoveAll<DbContextOptions<ComandaDbContext>>();
             services.AddDbContext<ComandaDbContext>(options => options.UseSqlite(_connection));
+            services.AddHttpClient(string.Empty).ConfigurePrimaryHttpMessageHandler(() => _groqHandler);
         });
     }
 

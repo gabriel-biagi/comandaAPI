@@ -27,9 +27,15 @@ public static class ApplicationException
                         _ => HttpStatusCode.InternalServerError
                     };
                     context.Response.StatusCode = (int)statusCode;
+
+                    // Unexpected exceptions carry technical details, which the exception handler already logs.
+                    var message = statusCode == HttpStatusCode.InternalServerError
+                        ? "Erro inesperado. Tente novamente."
+                        : exception.Message;
+
                     var errorDetails = new ErrorDetails(
                         (int)statusCode,
-                        exception.Message,
+                        message,
                         context.TraceIdentifier,
                         null);
                     await context.Response.WriteAsync(errorDetails.ToString());

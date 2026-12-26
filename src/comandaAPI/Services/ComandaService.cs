@@ -1,5 +1,6 @@
 using comandaAPI.Models.DTOs.Request;
 using comandaAPI.Models.DTOs.Response;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -10,12 +11,51 @@ namespace comandaAPI.Services;
 
 public class ComandaService : IComandaService
 {
+    private const string GroqUrl = "https://api.groq.com/openai/v1/chat/completions";
+    private const int MaxAttempts = 2;
+    private const string InvalidAnswerMessage = "A IA n√£o conseguiu interpretar a mensagem. Tente novamente.";
+
+    // Groq usually answers in about 1 second. This applies to each attempt.
+    private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(15);
+
+    private static readonly JsonSerializerOptions GroqJsonOptions = new(JsonSerializerDefaults.Web);
+
+    // In strict mode Groq only answers with this exact structure. Keep it in sync with ComandaResponse.
+    private static readonly JsonElement ComandaSchema = JsonSerializer.Deserialize<JsonElement>(
+        """
+        {
+          "type": "object",
+          "properties": {
+            "Nome": { "type": "string" },
+            "Pedidos": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "Item": { "type": "string" },
+                  "Tamanho": { "type": "string" },
+                  "Acompanhamentos": { "type": "array", "items": { "type": "string" } }
+                },
+                "required": ["Item", "Tamanho", "Acompanhamentos"],
+                "additionalProperties": false
+              }
+            },
+            "Valor": { "type": "string" },
+            "FormaDePagamento": { "type": "string" },
+            "Endere√ßo": { "type": "string" }
+          },
+          "required": ["Nome", "Pedidos", "Valor", "FormaDePagamento", "Endere√ßo"],
+          "additionalProperties": false
+        }
+        """);
+
     private readonly HttpClient _httpClient;
     private readonly IConfiguration _configuration;
     private readonly ILogger<ComandaService> _logger;
     public ComandaService(HttpClient httpClient, IConfiguration configuration, ILogger<ComandaService> logger)
     {
         _httpClient = httpClient;
+        _httpClient.Timeout = AttemptTimeout;
         _configuration = configuration;
         _logger = logger;
     }
@@ -29,11 +69,11 @@ public class ComandaService : IComandaService
             model = "openai/gpt-oss-120b",
             messages = new[]
             {
-                new { role = "system", content = @"VocÍ È um extrator de pedidos de uma lanchonete/restaurante.
+                new { role = "system", content = @"Voc√™ √© um extrator de pedidos de uma lanchonete/restaurante.
 
 Analise TODAS as mensagens, considerando o contexto e a ordem em que foram enviadas. Uma mensagem pode complementar outra.
 
-Responda EXCLUSIVAMENTE com JSON v·lido, sem markdown ou explicaÁıes, seguindo este formato:
+Responda EXCLUSIVAMENTE com JSON v√°lido, sem markdown ou explica√ß√µes, seguindo este formato:
 
 {
   ""Nome"": """",
@@ -46,92 +86,168 @@ Responda EXCLUSIVAMENTE com JSON v·lido, sem markdown ou explicaÁıes, seguindo e
   ],
   ""Valor"": """",
   ""FormaDePagamento"": """",
-  ""EndereÁo"": """"
+  ""Endere√ßo"": """"
 }
 
 REGRAS:
 1. Nome
 - Extraia o nome do cliente.
-- Se n„o informado: ""N„o Informado"".
+- Se n√£o informado: ""N√£o Informado"".
 2. Pedidos
 - Sempre use um array.
 - Cada produto diferente deve ser um objeto separado.
-- Cada pedido possui seu prÛprio Item, Tamanho e Acompanhamentos.
-- N„o misture informaÁıes entre pedidos.
+- Cada pedido possui seu pr√≥prio Item, Tamanho e Acompanhamentos.
+- N√£o misture informa√ß√µes entre pedidos.
 3. Item
-- Extraia o produto solicitado, preservando a informaÁ„o fornecida.
-- Exemplos: Copo, Marmita, AÁaÌ, Pizza.
-- Se n„o puder identificar: ""N„o Informado"".
+- Extraia o produto solicitado, preservando a informa√ß√£o fornecida.
+- Exemplos: Copo, Marmita, A√ßa√≠, Pizza.
+- Se n√£o puder identificar: ""N√£o Informado"".
 4. Tamanho
 - Extraia o tamanho quando estiver explicitamente informado junto ao pedido.
 - Preserve o valor informado.
-- Se n„o estiver claramente informado, use ""N„o Informado"".
-- N„o tente inferir o tamanho com base no contexto.
+- Se n√£o estiver claramente informado, use ""N√£o Informado"".
+- N√£o tente inferir o tamanho com base no contexto.
 5. Acompanhamentos
-- Cada pedido possui seu prÛprio array.
+- Cada pedido possui seu pr√≥prio array.
 - Associe os acompanhamentos ao pedido correto usando contexto e ordem das mensagens.
-- Separe m˙ltiplos acompanhamentos em elementos diferentes.
-- Se n„o houver: [].
-- N„o invente acompanhamentos.
-6. Contexto e m˙ltiplos pedidos
-- Considere todas as mensagens como uma ˙nica comanda.
+- Separe m√∫ltiplos acompanhamentos em elementos diferentes.
+- Se n√£o houver: [].
+- N√£o invente acompanhamentos.
+6. Contexto e m√∫ltiplos pedidos
+- Considere todas as mensagens como uma √∫nica comanda.
 - Mensagens curtas ou incompletas podem complementar pedidos anteriores, principalmente para acompanhamentos.
-- N„o use mensagens separadas para inferir tamanhos.
-- Quando houver v·rios produtos, associe os acompanhamentos ao pedido correto usando contexto e ordem das mensagens.
+- N√£o use mensagens separadas para inferir tamanhos.
+- Quando houver v√°rios produtos, associe os acompanhamentos ao pedido correto usando contexto e ordem das mensagens.
 7. Valor
 - Extraia o valor total informado.
 - Preserve o valor encontrado.
-- Se n„o informado: ""N„o Informado"".
+- Se n√£o informado: ""N√£o Informado"".
 8. FormaDePagamento
-- Extraia formas como Pix, dinheiro, cart„o etc.
-- Se n„o informado: ""N„o Informado"".
-9. EndereÁo
-- Extraia rua, n˙mero, bairro, complemento, cidade etc.
-- Preserve as informaÁıes fornecidas.
-- Se n„o informado: ""N„o Informado"".
-10. N„o invente
-- Use somente informaÁıes presentes nas mensagens ou claramente determinadas pelo contexto.
-- Quando uma informaÁ„o n„o puder ser determinada com seguranÁa, use ""N„o Informado"" ou []." },
+- Extraia formas como Pix, dinheiro, cart√£o etc.
+- Se n√£o informado: ""N√£o Informado"".
+9. Endere√ßo
+- Extraia rua, n√∫mero, bairro, complemento, cidade etc.
+- Preserve as informa√ß√µes fornecidas.
+- Se n√£o informado: ""N√£o Informado"".
+10. N√£o invente
+- Use somente informa√ß√µes presentes nas mensagens ou claramente determinadas pelo contexto.
+- Quando uma informa√ß√£o n√£o puder ser determinada com seguran√ßa, use ""N√£o Informado"" ou []." },
                 new { role = "user", content = comandaRequest.Text }
             },
-            response_format = new { type = "json_object" }
+            response_format = new
+            {
+                type = "json_schema",
+                json_schema = new { name = "comanda", strict = true, schema = ComandaSchema }
+            }
         };
 
-        var jsonContent = new StringContent(
-            JsonSerializer.Serialize(requestBody),
-            Encoding.UTF8,
-            "application/json"
-        );
-
-        var response = await _httpClient.PostAsync("https://api.groq.com/openai/v1/chat/completions", jsonContent);
+        using var response = await SendWithRetryAsync(JsonSerializer.Serialize(requestBody));
+        var body = await response.Content.ReadAsStringAsync();
 
         if (!response.IsSuccessStatusCode)
         {
-            var errorContent = await response.Content.ReadAsStringAsync();
-
             _logger.LogError(
                 "Erro ao processar na API do Groq. Status Code: {StatusCode}, Reason: {ReasonPhrase}, Response: {Response}",
                 response.StatusCode,
                 response.ReasonPhrase,
-                errorContent);
+                body);
 
-            throw new ExternalServiceException(
-                "Erro ao processar na API da Groq.",
-                response.StatusCode);
+            throw new ExternalServiceException(GetFailureMessage(response), response.StatusCode);
         }
 
-        string jsonResponse = await response.Content.ReadAsStringAsync();
-
-        using var doc = JsonDocument.Parse(jsonResponse);
-        string resultadoText = doc.RootElement
-            .GetProperty("choices")[0]
-            .GetProperty("message")
-            .GetProperty("content")
-            .GetString();
-
-        _logger.LogDebug("Processing comanda request");
-
-        var resultadoJson = JsonSerializer.Deserialize<ComandaResponse>(resultadoText ?? throw new InvalidOperationException());
-        return resultadoJson;
+        return ReadComanda(body);
     }
+
+    /// <summary>
+    /// Tries once more only when Groq is unreachable, slow or unavailable. Other failures, such as an
+    /// exhausted limit or an invalid key, would fail again.
+    /// </summary>
+    private async Task<HttpResponseMessage> SendWithRetryAsync(string requestJson)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
+                var response = await _httpClient.PostAsync(GroqUrl, content);
+
+                if (attempt == MaxAttempts || !IsUnavailable(response.StatusCode))
+                    return response;
+
+                _logger.LogWarning(
+                    "Groq indispon√≠vel na tentativa {Attempt}. Status Code: {StatusCode}", attempt, response.StatusCode);
+                response.Dispose();
+            }
+            // HttpClient reports a timeout as TaskCanceledException.
+            catch (System.Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                _logger.LogWarning(ex, "Falha ao falar com a Groq na tentativa {Attempt}", attempt);
+
+                if (attempt == MaxAttempts)
+                {
+                    throw new ExternalServiceException(
+                        ex is TaskCanceledException
+                            ? "A IA demorou demais para responder. Tente novamente."
+                            : "N√£o foi poss√≠vel falar com a IA. Verifique a internet e tente novamente.",
+                        innerException: ex);
+                }
+            }
+        }
+    }
+
+    private static bool IsUnavailable(HttpStatusCode statusCode) => (int)statusCode >= 500;
+
+    private static string GetFailureMessage(HttpResponseMessage response) => response.StatusCode switch
+    {
+        HttpStatusCode.TooManyRequests =>
+            $"Limite de uso da IA atingido. Tente novamente em {FormatWait(response.Headers.RetryAfter?.Delta)}.",
+        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
+            "Problema na configura√ß√£o da IA. Avise o administrador.",
+        var statusCode when IsUnavailable(statusCode) =>
+            "A IA est√° indispon√≠vel no momento. Tente novamente em alguns minutos.",
+        _ => "A IA n√£o conseguiu processar a mensagem."
+    };
+
+    private static string FormatWait(TimeSpan? wait)
+    {
+        if (wait is not { } delay)
+            return "alguns minutos";
+
+        if (delay <= TimeSpan.FromMinutes(1))
+        {
+            var seconds = Math.Max(1, (int)Math.Ceiling(delay.TotalSeconds));
+            return seconds == 1 ? "1 segundo" : $"{seconds} segundos";
+        }
+
+        return $"{(int)Math.Ceiling(delay.TotalMinutes)} minutos";
+    }
+
+    private ComandaResponse ReadComanda(string body)
+    {
+        try
+        {
+            var content = JsonSerializer.Deserialize<GroqResponse>(body, GroqJsonOptions)
+                ?.Choices?.FirstOrDefault()?.Message?.Content;
+
+            // An empty content is not valid JSON either, so it is reported below.
+            var comanda = JsonSerializer.Deserialize<ComandaResponse>(content ?? "");
+
+            if (comanda?.Pedidos is not null)
+                return comanda;
+
+            _logger.LogError("Resposta da Groq sem a lista de pedidos");
+            throw new ExternalServiceException(InvalidAnswerMessage);
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogError(ex, "Resposta da Groq fora do formato esperado");
+            throw new ExternalServiceException(InvalidAnswerMessage, innerException: ex);
+        }
+    }
+
+    private sealed record GroqResponse(List<GroqChoice>? Choices);
+
+    private sealed record GroqChoice(GroqMessage? Message);
+
+    private sealed record GroqMessage(string? Content);
 }
