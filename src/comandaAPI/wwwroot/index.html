@@ -39,7 +39,8 @@
             <!-- Seção de Entrada -->
             <div class="input-group">
                 <label for="inputTexto">Texto do WhatsApp</label>
-                <textarea id="inputTexto" placeholder="Cole ou digite o texto recebido aqui..."></textarea>
+                <textarea id="inputTexto" placeholder="Cole ou digite o texto recebido aqui..." aria-describedby="contadorTexto"></textarea>
+                <p id="contadorTexto" class="contador"></p>
                 <div class="button-group">
                     <button type="button" id="btnColar" class="secondary">Colar da Área de Transferência</button>
                     <button type="button" id="btnEnviar">
@@ -47,6 +48,8 @@
                         <div class="spinner" id="spinner"></div>
                     </button>
                 </div>
+                <button type="button" id="btnPreencher" class="secondary" hidden>Preencher à mão</button>
+                <button type="button" id="btnReimprimir" class="secondary" hidden>Imprimir novamente</button>
             </div>
 
             <!-- Seção de Resultado -->
@@ -71,6 +74,12 @@
             </div>
 
             <div class="modal-body">
+                <!-- Mensagem original, para conferir ou preencher sem fechar a revisão -->
+                <details id="mensagemOriginal" class="mensagem-original">
+                    <summary>Mensagem do cliente</summary>
+                    <p id="mensagemTexto"></p>
+                </details>
+
                 <!-- Cliente -->
                 <div class="input-group">
                     <label for="editNome">Cliente</label>
@@ -103,6 +112,8 @@
                 </div>
             </div>
 
+            <div id="modalStatus" class="status-message" role="alert"></div>
+
             <div class="modal-footer">
                 <button type="button" id="btnCancelarModal" class="secondary">Cancelar</button>
                 <button type="button" id="btnConfirmarComanda" class="primary">Confirmar e Imprimir</button>
@@ -110,6 +121,23 @@
         </div>
     </div>
 
+    <!-- Aviso de dados não informados, antes de imprimir -->
+    <div id="avisoModal" class="modal" role="alertdialog" aria-labelledby="avisoTitulo" aria-describedby="avisoLista">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="avisoTitulo">Confira antes de imprimir</h2>
+            </div>
+
+            <ul id="avisoLista" class="aviso-lista"></ul>
+
+            <div class="modal-footer">
+                <button type="button" id="btnCorrigir" class="primary">Voltar e corrigir</button>
+                <button type="button" id="btnImprimirMesmoAssim" class="secondary">Imprimir mesmo assim</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="impressao.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

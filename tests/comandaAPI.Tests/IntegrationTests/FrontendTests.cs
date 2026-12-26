@@ -1,3 +1,5 @@
+using comandaAPI.Models.DTOs.Request;
+
 namespace comandaAPI.Tests.IntegrationTests;
 
 public class FrontendTests
@@ -23,6 +25,16 @@ public class FrontendTests
 
         Assert.DoesNotContain("http://", script);
         Assert.DoesNotContain("https://", script);
+    }
+
+    [Fact]
+    public async Task AppJs_MustUseTheSameTextLimitAsTheServer()
+    {
+        await using var factory = new ComandaApiFactory();
+
+        var script = await factory.CreateHttpsClient().GetStringAsync("/app.js");
+
+        Assert.Contains($"const LIMITE_TEXTO = {ComandaRequest.MaxTextLength};", script);
     }
 
     // Order data comes from customer messages, so it must never be parsed as HTML.

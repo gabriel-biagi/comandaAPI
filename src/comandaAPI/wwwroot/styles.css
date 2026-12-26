@@ -91,6 +91,11 @@
     padding: 0;
 }
 
+/* Os botões definem display, o que anularia o atributo hidden */
+[hidden] {
+    display: none !important;
+}
+
 html {
     -webkit-text-size-adjust: 100%;
 }
@@ -306,6 +311,19 @@ textarea[readonly] {
 
 #editValor {
     font-variant-numeric: tabular-nums;
+}
+
+/* Contador de caracteres da mensagem */
+.contador {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+}
+
+.contador.excedido {
+    color: var(--danger);
+    font-weight: 600;
 }
 
 /* O min-height garante uma área confortável para o endereço */
@@ -624,10 +642,51 @@ button.secondary,
 }
 
 /* ...exceto Valor Total e Forma de Pagamento, que dividem a linha.
-   Atenção: depende da ordem dos blocos no HTML (3º e 4º filhos). */
-.modal-body > .input-group:nth-child(3),
-.modal-body > .input-group:nth-child(4) {
+   Atenção: depende da ordem dos blocos no HTML (4º e 5º filhos). */
+.modal-body > .input-group:nth-child(4),
+.modal-body > .input-group:nth-child(5) {
     grid-column: auto;
+}
+
+.mensagem-original {
+    grid-column: 1 / -1;
+    padding: var(--space-3) var(--space-4);
+    background-color: var(--surface-muted);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+}
+
+.mensagem-original > summary {
+    font-size: 0.9375rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+/* Mantém as quebras de linha da mensagem; as longas rolam sem empurrar os campos */
+.mensagem-original > p {
+    max-height: 12rem;
+    margin-top: var(--space-2);
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+}
+
+/* Fica fora da área que rola: o erro aparece sempre logo acima dos botões */
+#modalStatus {
+    flex: none;
+    margin: 0 var(--space-5) var(--space-3);
+}
+
+/* Os dois botões do aviso têm o mesmo peso */
+#avisoModal .modal-footer > button {
+    flex-grow: 1;
+    padding-inline: var(--space-3);
+}
+
+.aviso-lista {
+    overflow-y: auto;
+    padding: var(--space-5) var(--space-5) var(--space-5) calc(var(--space-5) + 1.25rem);
+    overflow-wrap: anywhere;
 }
 
 .modal-footer {

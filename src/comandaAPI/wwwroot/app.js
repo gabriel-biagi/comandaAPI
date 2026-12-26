@@ -1,6 +1,9 @@
 // O frontend é servido pela própria API: caminho relativo funciona em qualquer host.
 const API_URL = '';
 
+// Mesmo limite validado pelo servidor em ComandaRequest.
+const LIMITE_TEXTO = 4000;
+
 // ========== FETCH COM AUTO-REFRESH ==========
 
 async function fetchWithRefresh(url, options = {}) {
@@ -34,9 +37,12 @@ const btnLogout = document.getElementById('btnLogout');
 
 // Elementos da Comanda
 const inputTexto = document.getElementById('inputTexto');
+const contadorTexto = document.getElementById('contadorTexto');
 const outputTexto = document.getElementById('outputTexto');
 const btnColar = document.getElementById('btnColar');
 const btnEnviar = document.getElementById('btnEnviar');
+const btnPreencher = document.getElementById('btnPreencher');
+const btnReimprimir = document.getElementById('btnReimprimir');
 const btnCopiar = document.getElementById('btnCopiar');
 const spinner = document.getElementById('spinner');
 const btnEnviarText = btnEnviar.querySelector('.btn-text');
@@ -48,14 +54,23 @@ const btnCloseModal = document.getElementById('btnCloseModal');
 const btnCancelarModal = document.getElementById('btnCancelarModal');
 const btnConfirmarComanda = document.getElementById('btnConfirmarComanda');
 const btnAdicionarPedido = document.getElementById('btnAdicionarPedido');
+const modalStatus = document.getElementById('modalStatus');
 const pedidosList = document.getElementById('pedidosList');
 const editNome = document.getElementById('editNome');
 const editValor = document.getElementById('editValor');
 const editFormaPagamento = document.getElementById('editFormaPagamento');
 const editEndereco = document.getElementById('editEndereco');
+const mensagemOriginal = document.getElementById('mensagemOriginal');
+const mensagemTexto = document.getElementById('mensagemTexto');
 
-// Variável global pra armazenar comanda atual
-let comandaAtual = null;
+// Elementos do aviso antes de imprimir
+const avisoModal = document.getElementById('avisoModal');
+const avisoLista = document.getElementById('avisoLista');
+const btnCorrigir = document.getElementById('btnCorrigir');
+const btnImprimirMesmoAssim = document.getElementById('btnImprimirMesmoAssim');
+
+// Última comanda enviada ao RawBT. Fica só na memória, para não guardar dados de clientes no aparelho.
+let ultimaImpressao = null;
 
 // ========== FUNÇÕES UTILITÁRIAS ==========
 
@@ -157,6 +172,7 @@ btnLogout.addEventListener('click', async () => {
             credentials: 'include'
         });
         if (response.ok) {
+            definirUltimaImpressao(null);
             showLoginScreen();
             showStatus('Desconectado com sucesso', 'success', 'loginStatus');
         }
@@ -175,6 +191,7 @@ btnColar.addEventListener('click', async () => {
         }
         const text = await navigator.clipboard.readText();
         inputTexto.value = text;
+        atualizarContador();
         showStatus('Texto colado com sucesso!', 'success', 'comandaStatus');
     } catch (err) {
         console.error(err);
@@ -182,7 +199,36 @@ btnColar.addEventListener('click', async () => {
     }
 });
 
+// ========== COMANDA - LIMITE DE TEXTO ==========
+
+function formatarNumero(numero) {
+    return numero.toLocaleString('pt-BR');
+}
+
+function atualizarContador() {
+    const tamanho = inputTexto.value.trim().length;
+    contadorTexto.textContent = `${formatarNumero(tamanho)} de ${formatarNumero(LIMITE_TEXTO)} caracteres`;
+    contadorTexto.classList.toggle('excedido', tamanho > LIMITE_TEXTO);
+}
+
+inputTexto.addEventListener('input', atualizarContador);
+window.addEventListener('pageshow', atualizarContador); // o navegador pode restaurar o texto digitado
+
 // ========== COMANDA - ENVIAR ==========
+
+// Erros de validação chegam em "errors"; os demais, em "Message".
+async function lerMensagemDeErro(response) {
+    const erro = await response.json().catch(() => null);
+    return Object.values(erro?.errors ?? {})[0]?.[0]
+        || erro?.Message
+        || 'Erro ao processar comanda. Tente novamente.';
+}
+
+// O texto continua na tela, e a comanda pode ser preenchida sem a IA.
+function mostrarFalhaNoEnvio(mensagem) {
+    showStatus(`${mensagem} Se preferir, preencha à mão.`, 'error', 'comandaStatus');
+    btnPreencher.hidden = false;
+}
 
 btnEnviar.addEventListener('click', async () => {
     const textValue = inputTexto.value.trim();
@@ -193,8 +239,18 @@ btnEnviar.addEventListener('click', async () => {
         return;
     }
 
+    if (textValue.length > LIMITE_TEXTO) {
+        showStatus(
+            `O texto tem ${formatarNumero(textValue.length)} caracteres e o limite é ${formatarNumero(LIMITE_TEXTO)}. ` +
+            'Nada foi enviado: reduza o texto e tente de novo.',
+            'error', 'comandaStatus');
+        inputTexto.focus();
+        return;
+    }
+
     // Ativar loading
     btnEnviar.disabled = true;
+    btnPreencher.hidden = true;
     spinner.style.display = 'block';
     btnEnviarText.style.display = 'none';
     comandaStatus.textContent = '';
@@ -208,21 +264,28 @@ btnEnviar.addEventListener('click', async () => {
             body: JSON.stringify({ text: textValue })
         });
 
+        // fetchWithRefresh já voltou para a tela de login
+        if (response.status === 401) {
+            showStatus('Sua sessão expirou. Entre novamente.', 'error', 'loginStatus');
+            return;
+        }
+
         if (!response.ok) {
-            throw new Error(`Erro no servidor: ${response.status}`);
+            mostrarFalhaNoEnvio(await lerMensagemDeErro(response));
+            return;
         }
 
         const data = await response.json();
+        abrirRevisao(data);
 
-        // Armazena a comanda e abre modal
-        comandaAtual = data;
-        preencherModal(data);
-        abrirModal();
-
-        showStatus('Processado com sucesso!', 'success', 'comandaStatus');
+        if (temPedido(data)) {
+            showStatus('Processado com sucesso!', 'success', 'comandaStatus');
+        } else {
+            showStatus('A IA não encontrou nenhum pedido na mensagem. Preencha à mão.', 'error', 'modalStatus');
+        }
     } catch (err) {
         console.error(err);
-        showStatus('Erro ao processar comanda. Tente novamente.', 'error', 'comandaStatus');
+        mostrarFalhaNoEnvio('Não foi possível falar com o servidor. Verifique a conexão e tente novamente.');
     } finally {
         // Desativar loading
         btnEnviar.disabled = false;
@@ -231,15 +294,23 @@ btnEnviar.addEventListener('click', async () => {
     }
 });
 
+btnPreencher.addEventListener('click', () => {
+    comandaStatus.textContent = '';
+    abrirRevisao({});
+});
+
 // ========== MODAL - ABRIR/FECHAR ==========
 
-function abrirModal() {
+function abrirRevisao(comanda) {
+    preencherModal(comanda);
+    mensagemTexto.textContent = inputTexto.value.trim();
+    mensagemOriginal.open = !temPedido(comanda); // sem pedido, o operador precisa ler a mensagem
+    modalStatus.textContent = '';
     reviewModal.classList.add('active');
 }
 
 function fecharModal() {
     reviewModal.classList.remove('active');
-    comandaAtual = null;
 }
 
 btnCloseModal.addEventListener('click', fecharModal);
@@ -255,18 +326,16 @@ reviewModal.addEventListener('click', (e) => {
 // ========== MODAL - PREENCHER ==========
 
 function preencherModal(comanda) {
-    editNome.value = comanda.nome || '';
-    editValor.value = comanda.valor || '';
-    editFormaPagamento.value = comanda.formaDePagamento || '';
-    editEndereco.value = comanda.endereço || '';
+    editNome.value = valorInformado(comanda.nome);
+    editValor.value = valorInformado(comanda.valor);
+    editFormaPagamento.value = valorInformado(comanda.formaDePagamento);
+    editEndereco.value = valorInformado(comanda.endereço);
 
     pedidosList.replaceChildren();
-    
-    if (comanda.pedidos && comanda.pedidos.length > 0) {
-        comanda.pedidos.forEach((pedido, index) => {
-            adicionarPedidoCard(pedido, index);
-        });
-    }
+
+    // Sem nenhum pedido, abre um em branco para preencher
+    const pedidos = comanda.pedidos?.length > 0 ? comanda.pedidos : [null];
+    pedidos.forEach(pedido => adicionarPedidoCard(pedido));
 }
 
 // Os dados do pedido vêm da mensagem do cliente. Monte os elementos pelo DOM (value e
@@ -310,21 +379,31 @@ function criarAcompanhamento(valor, placeholder) {
     return acompItem;
 }
 
-function adicionarPedidoCard(pedido = null, index = null) {
+// O aviso antes de imprimir cita o pedido pelo número, então ele segue a ordem da tela.
+function numerarPedidos() {
+    pedidosList.querySelectorAll('.pedido-header h3').forEach((titulo, index) => {
+        titulo.textContent = `Pedido ${index + 1}`;
+    });
+}
+
+function adicionarPedidoCard(pedido = null) {
     const pedidoCard = document.createElement('div');
     pedidoCard.className = 'pedido-card';
 
-    const titulo = document.createElement('h3');
-    titulo.textContent = `Pedido ${index !== null ? index + 1 : ''}`;
-
     const header = document.createElement('div');
     header.className = 'pedido-header';
-    header.append(titulo, criarBotao('Remover', 'btn-remover-pedido', () => pedidoCard.remove()));
+    header.append(
+        document.createElement('h3'),
+        criarBotao('Remover', 'btn-remover-pedido', () => {
+            pedidoCard.remove();
+            numerarPedidos();
+        })
+    );
 
-    const itemInput = criarInput(pedido?.item || '', 'Ex: Marmita, Copo');
+    const itemInput = criarInput(valorInformado(pedido?.item), 'Ex: Marmita, Copo');
     itemInput.className = 'pedido-item';
 
-    const tamanhoInput = criarInput(pedido?.tamanho || '', 'Ex: dupla, grande');
+    const tamanhoInput = criarInput(valorInformado(pedido?.tamanho), 'Ex: dupla, grande');
     tamanhoInput.className = 'pedido-tamanho';
 
     const acompList = document.createElement('div');
@@ -345,6 +424,7 @@ function adicionarPedidoCard(pedido = null, index = null) {
     );
 
     pedidosList.appendChild(pedidoCard);
+    numerarPedidos();
 }
 
 btnAdicionarPedido.addEventListener('click', () => {
@@ -354,137 +434,104 @@ btnAdicionarPedido.addEventListener('click', () => {
 // ========== MODAL - CONFIRMAR ==========
 
 btnConfirmarComanda.addEventListener('click', () => {
-    const comandaEditada = coletarDadosModal();
-    
-    if (!comandaEditada) {
-        showStatus('Preencha os dados obrigatórios da comanda.', 'error', 'comandaStatus');
+    const comanda = coletarDadosModal();
+    modalStatus.textContent = '';
+
+    if (!temPedido(comanda)) {
+        showStatus('Preencha ao menos um pedido antes de imprimir.', 'error', 'modalStatus');
+        return;
+    }
+
+    const pendencias = listarPendencias(comanda);
+
+    if (pendencias.length > 0) {
+        abrirAviso(pendencias);
+        return;
+    }
+
+    imprimirRevisao(comanda);
+});
+
+function coletarDadosModal() {
+    const pedidos = Array.from(pedidosList.querySelectorAll('.pedido-card')).map(card => ({
+        item: card.querySelector('.pedido-item').value.trim(),
+        tamanho: card.querySelector('.pedido-tamanho').value.trim(),
+        acompanhamentos: Array.from(card.querySelectorAll('.acompanhamento-item input'))
+            .map(input => input.value.trim())
+            .filter(val => val)
+    }));
+
+    return {
+        nome: editNome.value.trim(),
+        pedidos,
+        valor: editValor.value.trim(),
+        formaDePagamento: editFormaPagamento.value.trim(),
+        endereço: editEndereco.value.trim()
+    };
+}
+
+// ========== AVISO DE DADOS NÃO INFORMADOS ==========
+
+function abrirAviso(pendencias) {
+    avisoLista.replaceChildren(...pendencias.map(pendencia => {
+        const linha = document.createElement('li');
+        linha.textContent = pendencia;
+        return linha;
+    }));
+
+    avisoModal.classList.add('active');
+    btnCorrigir.focus();
+}
+
+function fecharAviso() {
+    avisoModal.classList.remove('active');
+}
+
+btnCorrigir.addEventListener('click', fecharAviso);
+
+btnImprimirMesmoAssim.addEventListener('click', () => {
+    fecharAviso();
+    imprimirRevisao(coletarDadosModal());
+});
+
+// ========== IMPRESSÃO ==========
+
+// O RawBT não avisa o navegador se a comanda saiu no papel. Por isso as mensagens falam em
+// envio, e a comanda continua disponível para imprimir de novo.
+const MENSAGEM_ENVIADA = 'Comanda enviada ao RawBT. Confira se saiu no papel.';
+
+function imprimirRevisao(comanda) {
+    try {
+        const texto = gerarComanda(comanda);
+        enviarAoRawBT(texto);
+        definirUltimaImpressao(texto);
+    } catch (err) {
+        console.error(err);
+        showStatus('Não foi possível enviar ao RawBT. A comanda continua aqui: tente de novo.', 'error', 'modalStatus');
         return;
     }
 
     fecharModal();
-    gerarComanda(comandaEditada);
-    showStatus('Comanda enviada para impressão!', 'success', 'comandaStatus');
+    btnPreencher.hidden = true;
+    showStatus(MENSAGEM_ENVIADA, 'success', 'comandaStatus');
+}
+
+btnReimprimir.addEventListener('click', () => {
+    try {
+        enviarAoRawBT(ultimaImpressao);
+        showStatus(MENSAGEM_ENVIADA, 'success', 'comandaStatus');
+    } catch (err) {
+        console.error(err);
+        showStatus('Não foi possível enviar ao RawBT. Tente de novo.', 'error', 'comandaStatus');
+    }
 });
 
-function coletarDadosModal() {
-    const nome = editNome.value.trim();
-    const valor = editValor.value.trim();
-    const formaDePagamento = editFormaPagamento.value.trim();
-    const endereco = editEndereco.value.trim();
-
-    if (!nome || !valor || !formaDePagamento) {
-        return null;
-    }
-
-    const pedidos = [];
-    document.querySelectorAll('.pedido-card').forEach(card => {
-        const item = card.querySelector('.pedido-item').value.trim();
-        const tamanho = card.querySelector('.pedido-tamanho').value.trim();
-        const acompanhamentos = Array.from(card.querySelectorAll('.acompanhamento-item input'))
-            .map(input => input.value.trim())
-            .filter(val => val);
-
-        if (item) {
-            pedidos.push({
-                item,
-                tamanho: tamanho || 'Não Informado',
-                acompanhamentos
-            });
-        }
-    });
-
-    if (pedidos.length === 0) {
-        return null;
-    }
-
-    return {
-        nome,
-        pedidos,
-        valor,
-        formaDePagamento,
-        endereço: endereco || 'Não Informado'
-    };
+function definirUltimaImpressao(texto) {
+    ultimaImpressao = texto;
+    btnReimprimir.hidden = !texto;
 }
 
-// ========== GERAR COMANDA (ESC/POS) ==========
-
-function gerarComanda(comandaResponse) {
-    let texto = "";
-   
-    // Cabeçalho fixo (32 caracteres)
-    texto += "================================\n";
-    texto += "        PEDIDO / COMANDA        \n";
-    texto += "================================\n";
-    texto += `Cliente: ${comandaResponse.nome}\n`;
-    texto += "--------------------------------\n";
-
-    // Loop para processar os pedidos
-    comandaResponse.pedidos.forEach((pedido, index) => {
-        // Monta o item com tamanho
-        const itemComTamanho = pedido.tamanho && pedido.tamanho !== "Não Informado" 
-            ? `${pedido.item} (${pedido.tamanho})`
-            : pedido.item;
-        
-        // Corta se for muito comprido
-        const itemCortado = itemComTamanho.substring(0, 32);
-        texto += `${itemCortado}\n`;
-
-        // Adiciona acompanhamentos, se houver
-        if (pedido.acompanhamentos && pedido.acompanhamentos.length > 0) {
-            pedido.acompanhamentos.forEach(acompanhamento => {
-                const acompCortado = `  - ${acompanhamento}`.substring(0, 32);
-                texto += `${acompCortado}\n`;
-            });
-        }
-
-        // Linha separadora entre pedidos (exceto no último)
-        if (index < comandaResponse.pedidos.length - 1) {
-            texto += "--------------------------------\n";
-        }
-    });
-
-    // Rodapé com informações adicionais
-    texto += "--------------------------------\n";
-    
-    // Valor
-    const textoValor = "TOTAL:";
-    const valorFormatado = `R$ ${comandaResponse.valor}`;
-    const espacosValor = " ".repeat(Math.max(1, 32 - textoValor.length - valorFormatado.length));
-    texto += `${textoValor}${espacosValor}${valorFormatado}\n`;
-
-    // Forma de pagamento
-    texto += `Pagamento: ${comandaResponse.formaDePagamento}\n`;
-
-    // Endereço
-    texto += "--------------------------------\n";
-    texto += "Endereço:\n";
-    // Quebra endereço em linhas de até 32 caracteres
-    const endereco = comandaResponse.endereço;
-    for (let i = 0; i < endereco.length; i += 32) {
-        texto += endereco.substring(i, i + 32) + "\n";
-    }
-
-    texto += "================================\n";
-    texto += "\n\n\n"; // Espaço para corte do papel
-
-    console.log("Comanda gerada:\n" + texto);
-    dispararRawBT(texto);
-}
-
-function removerAcentos(texto) {
-    return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-}
-
-function dispararRawBT(comandaTexto) {
-    try {
-        const textoLimpo = removerAcentos(comandaTexto);
-
-        const bytes = new TextEncoder().encode(textoLimpo);
-        const base64 = btoa(String.fromCharCode(...bytes));
-
-        window.location.href = `rawbt:base64,${base64}`;
-    } catch (erro) {
-        console.error('Erro ao enviar para RawBT:', erro);
-        showStatus("Erro ao enviar para o RawBT: " + erro.message, 'error', 'comandaStatus');
-    }
+// gerarComanda devolve só ASCII, que é o que btoa aceita.
+function enviarAoRawBT(texto) {
+    window.location.href = `rawbt:base64,${btoa(texto)}`;
 }
