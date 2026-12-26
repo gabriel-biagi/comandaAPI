@@ -490,3 +490,5 @@ appsettings.*.json
 *.db-*
 obj/
 bin/
+
+CLAUDE.md
