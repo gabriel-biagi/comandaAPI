@@ -68,8 +68,10 @@ A IA atua como **extratora de informações**. O resultado passa por uma etapa d
 - Resposta estruturada em JSON
 - Revisão e edição da comanda antes da impressão
 - Adição e remoção de pedidos e acompanhamentos
-- Geração de comandas em **ESC/POS para impressoras de 80mm**
-- Impressão Bluetooth através do **RawBT**
+- Preenchimento manual da comanda quando a IA falha ou não encontra o pedido
+- Aviso de dados não informados antes de imprimir, com confirmação
+- Geração de comandas em **ESC/POS com linhas de 32 colunas**
+- Impressão Bluetooth através do **RawBT**, com opção de imprimir novamente
 - Interface responsiva para desktop e dispositivos móveis
 - Autenticação e autorização com **ASP.NET Core Identity + JWT**
 - Access Token e Refresh Token em **cookies HttpOnly**
@@ -154,6 +156,8 @@ comandaAPI/
 │
 ├── tests/
 │   └── comandaAPI.Tests/                # Projeto de testes
+│       ├── IntegrationTests/            # API completa, com a Groq simulada
+│       ├── PrintingTests/               # Texto da comanda gerado por wwwroot/impressao.js
 │       ├── ServicesTests/
 │       │   └── ComandaServiceTests.cs
 │       └── comandaAPI.Tests.csproj
@@ -199,7 +203,9 @@ O endpoint de comandas recebe o texto original:
 }
 ```
 
-O `ComandaService` envia o conteúdo para a Groq utilizando um prompt estruturado e transforma a resposta em um `ComandaResponse`.
+O texto pode ter até **4.000 caracteres**. Acima disso, a interface e a API recusam a mensagem sem truncar, e o texto continua na tela.
+
+O `ComandaService` envia o conteúdo para a Groq utilizando um prompt estruturado e transforma a resposta em um `ComandaResponse`. O formato é exigido com [Structured Outputs](https://console.groq.com/docs/structured-outputs) em modo estrito: ao mudar `ComandaResponse`, atualize também o esquema em `ComandaService`.
 
 Exemplo:
 
@@ -278,11 +284,22 @@ A aplicação possui um middleware global que converte exceções conhecidas em 
 | `ExternalServiceException` | 502 |
 | Exceções inesperadas | 500 |
 
-Falhas da Groq recebem tratamento específico.
+Exceções inesperadas devolvem uma mensagem genérica; os detalhes ficam apenas no log.
 
-O status retornado pelo serviço externo é preservado na `ExternalServiceException` para fins técnicos, enquanto a API retorna **502 Bad Gateway** ao cliente.
+### Falhas da Groq
 
-Além disso, detalhes da resposta da Groq são registrados no log para facilitar investigação e diagnóstico sem expor essas informações diretamente ao frontend.
+A API retorna **502 Bad Gateway** com uma mensagem própria para cada situação, e o frontend a mostra ao operador:
+
+| Situação | Nova tentativa | O que o operador vê |
+|---|---|---|
+| Limite de uso atingido | Não | Quanto tempo esperar |
+| Chave inválida | Não | Avisar o administrador |
+| Groq fora do ar | Uma | IA indisponível no momento |
+| Falha de rede | Uma | Verificar a internet |
+| Mais de 15 segundos sem resposta | Uma | A IA demorou demais |
+| Resposta fora do formato | Não | A IA não conseguiu interpretar |
+
+O texto do pedido continua na tela, e a comanda pode ser preenchida à mão. O status e a resposta da Groq são registrados no log para investigação.
 
 ---
 
@@ -320,7 +337,13 @@ Bluetooth
 Impressora térmica
 ```
 
-Os caracteres são normalizados para remover acentos quando necessário, aumentando a compatibilidade com impressoras térmicas.
+O texto é montado em `wwwroot/impressao.js`, em linhas de **32 colunas** (constante `COLUNAS`):
+
+- Textos longos continuam na linha de baixo, sem cortes
+- Acentos e símbolos como `º` viram caracteres simples, e emojis são removidos
+- Dados não informados saem em branco, depois de confirmados pelo operador
+
+O RawBT não informa ao navegador se a comanda saiu no papel. Por isso, a interface informa apenas o envio e permite imprimir novamente a última comanda.
 
 **A impressão foi validada fisicamente em ambiente real utilizando RawBT e uma impressora Bluetooth.**
 
@@ -453,6 +476,8 @@ A API precisa ser acessada por **HTTPS**: fora do ambiente de desenvolvimento, o
 - [x] Encerramento de sessões em todos os aparelhos
 - [x] Tratamento global de exceções
 - [x] Tratamento de falhas de serviços externos
+- [x] Preenchimento manual quando a IA falha
+- [x] Limite de tamanho da mensagem
 - [x] SQLite + Entity Framework Core
 - [x] Interface web responsiva
 - [x] Revisão e edição das comandas
