@@ -262,6 +262,7 @@ Novos tokens + rotação do Refresh Token
 - Refresh Tokens persistidos no SQLite apenas como hash SHA-256
 - Rotação do Refresh Token após utilização
 - Conta bloqueada por **5 minutos** após **5 senhas erradas**; sessões já abertas continuam funcionando
+- Até **10 tentativas de login em 15 minutos por IP**, certas ou erradas. Aparelhos no mesmo Wi-Fi contam juntos. Acima disso, a API responde **429** e registra o IP no log; sessões já abertas continuam funcionando
 - Logout e troca de senha encerram as sessões do usuário em **todos os aparelhos**
 - Roles através do ASP.NET Core Identity
 - Endpoints protegidos com `[Authorize]`
@@ -393,7 +394,7 @@ dotnet user-secrets set "Admin:Username" "SEU_ADMIN"
 dotnet user-secrets set "Admin:Password" "SUA_SENHA"
 ```
 
-`JWT:SecretKey` precisa ter pelo menos 32 bytes. As configurações que não são sensíveis (emissor, audiência e validade dos tokens) ficam em `src/comandaAPI/appsettings.json`.
+`JWT:SecretKey` precisa ter pelo menos 32 bytes. As configurações que não são sensíveis (emissor, audiência, validade dos tokens e limite de login) ficam em `src/comandaAPI/appsettings.json`.
 
 Se alguma configuração obrigatória estiver ausente ou inválida, a API não inicia e informa quais corrigir.
 
@@ -444,6 +445,8 @@ Em produção os User Secrets não são carregados. Defina as variáveis de ambi
 | `ConnectionStrings__Comanda` | Sim | Caminho completo do banco, ex.: `Data Source=C:\comanda\comanda.db` ou `Data Source=/var/lib/comanda/comanda.db` |
 | `JWT__ValidIssuer` | Não | Substitui o emissor do `appsettings.json` |
 | `JWT__ValidAudience` | Não | Substitui a audiência do `appsettings.json` |
+| `LoginRateLimit__MaxAttempts` | Não | Tentativas de login por IP em cada período. Padrão: 10 |
+| `LoginRateLimit__WindowInMinutes` | Não | Duração do período, em minutos. Padrão: 15 |
 
 Publique a API e gere o executável que aplica as migrations, a partir de `src/comandaAPI`:
 
@@ -459,6 +462,15 @@ Mantenha o banco **fora da pasta publicada**, para que uma atualização não o 
 No servidor, com as variáveis definidas, execute o `efbundle` dentro da pasta publicada **antes** de iniciar a nova versão. Ele cria ou atualiza o banco indicado em `ConnectionStrings__Comanda`. Sem essa variável, ele cria um `comanda.db` na pasta atual, que a API não usa em produção. Inicie a API também a partir da pasta publicada. Se o banco não existir ou estiver desatualizado, ela não inicia.
 
 A API precisa ser acessada por **HTTPS**: fora do ambiente de desenvolvimento, os cookies de autenticação são enviados apenas em conexões seguras.
+
+### Conferir o limite de login
+
+O limite usa o IP da conexão e ignora o cabeçalho `X-Forwarded-For`, que qualquer pessoa pode falsificar. Se houver um proxy na frente da API, todos os acessos podem chegar com o IP dele e dividir o mesmo limite. Confira depois de publicar:
+
+1. Pelo Wi-Fi, erre o login com um usuário inexistente até aparecer o aviso de muitas tentativas.
+2. Pelo 4G, entre normalmente. Se o aviso também aparecer, a API está recebendo o IP do proxy, e é preciso configurar os proxies confiáveis (`ForwardedHeadersOptions.KnownProxies`).
+
+A contagem fica na memória e zera quando a API reinicia.
 
 ### Backup
 
@@ -487,6 +499,7 @@ Para restaurar, pare a API, apague os arquivos `comanda.db*` atuais e coloque os
 - [x] Renovação automática de autenticação
 - [x] Hash dos Refresh Tokens armazenados
 - [x] Bloqueio de conta por tentativas de login
+- [x] Limite de tentativas de login por IP
 - [x] Encerramento de sessões em todos os aparelhos
 - [x] Tratamento global de exceções
 - [x] Tratamento de falhas de serviços externos
@@ -504,7 +517,6 @@ Para restaurar, pare a API, apague os arquivos `comanda.db*` atuais e coloque os
 
 - [ ] Painel administrativo, restrito ao `Admin`, para criar usuários e trocar senhas diretamente
 - [ ] Logins ativos no painel administrativo, para identificar acessos externos
-- [ ] Rate limiting por IP
 - [ ] Limpeza dos Refresh Tokens expirados
 - [ ] Histórico de comandas
 - [ ] Refinamento dos prompts e validação da resposta da IA

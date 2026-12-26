@@ -22,7 +22,9 @@ public static class RequiredSettings
     private static readonly string[] PositiveIntegerKeys =
     [
         "JWT:TokenValidityInMinutes",
-        "JWT:RefreshTokenValidityInDays"
+        "JWT:RefreshTokenValidityInDays",
+        "LoginRateLimit:MaxAttempts",
+        "LoginRateLimit:WindowInMinutes"
     ];
 
     /// <summary>

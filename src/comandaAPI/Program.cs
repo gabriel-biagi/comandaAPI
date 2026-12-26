@@ -80,6 +80,10 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddScoped<ITokenService, TokenService>();
 
+builder.Services.AddLoginRateLimit(
+    builder.Configuration.GetValue<int>("LoginRateLimit:MaxAttempts"),
+    TimeSpan.FromMinutes(builder.Configuration.GetValue<int>("LoginRateLimit:WindowInMinutes")));
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Cookie.HttpOnly = true;
@@ -126,6 +130,8 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 

@@ -29,6 +29,8 @@ public class StartupConfigurationTests
     [InlineData("JWT:TokenValidityInMinutes", "")]
     [InlineData("JWT:TokenValidityInMinutes", "0")]
     [InlineData("JWT:RefreshTokenValidityInDays", "abc")]
+    [InlineData("LoginRateLimit:MaxAttempts", "0")]
+    [InlineData("LoginRateLimit:WindowInMinutes", "")]
     public async Task Startup_WhenSettingIsInvalid_MustFailNamingTheSetting(string key, string value)
     {
         await using var factory = new ComandaApiFactory().WithSetting(key, value);

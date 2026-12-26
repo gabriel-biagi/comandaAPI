@@ -3,12 +3,14 @@ using System.IdentityModel.Tokens.Jwt;
 using comandaAPI.Models.DTOs.Request;
 using comandaAPI.Models.DTOs.Response;
 using comandaAPI.Services.Interfaces;
+using comandaAPI.Infrastructure.Configuration;
 using comandaAPI.Infrastructure.Repositories;
 using comandaAPI.Infrastructure.Data.Context;
 using comandaAPI.Infrastructure.Data.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using SignInResult = Microsoft.AspNetCore.Identity.SignInResult;
 
 namespace comandaAPI.Controllers;
@@ -44,6 +46,7 @@ public class AuthController : ControllerBase
     }
 
     [HttpPost("login")]
+    [EnableRateLimiting(LoginRateLimit.PolicyName)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
         try

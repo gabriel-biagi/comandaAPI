@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace comandaAPI.Tests.IntegrationTests;
 
@@ -31,6 +32,8 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
         // Required in Production, but not used: the in-memory database replaces it.
         ["ConnectionStrings:Comanda"] = $"Data Source={Path.Combine(Path.GetTempPath(), "unused.db")}"
     };
+
+    public LogCollector Logs { get; } = new();
 
     private bool _useDatabaseFile;
     private HttpMessageHandler _groqHandler = new FakeGroqHandler();
@@ -68,8 +71,15 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
         new(new DbContextOptionsBuilder<ComandaDbContext>().UseSqlite(_connection).Options);
 
     // Auth cookies are Secure outside Development, so the client must use HTTPS.
-    public HttpClient CreateHttpsClient() =>
-        CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+    public HttpClient CreateHttpsClient(string? remoteIp = null)
+    {
+        var client = CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+
+        if (remoteIp is not null)
+            client.DefaultRequestHeaders.Add(RemoteIpFilter.Header, remoteIp);
+
+        return client;
+    }
 
     public async Task<HttpClient> CreateLoggedInClientAsync(
         string username = AdminUsername,
@@ -90,6 +100,9 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
 
         builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<IStartupFilter, RemoteIpFilter>();
+            services.AddSingleton<ILoggerProvider>(Logs);
+
             if (!_useDatabaseFile)
             {
                 services.RemoveAll<DbContextOptions<ComandaDbContext>>();
