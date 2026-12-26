@@ -30,7 +30,9 @@ public class ComandaApiFactory : WebApplicationFactory<Program>
         ["Admin:Username"] = AdminUsername,
         ["Admin:Password"] = AdminPassword,
         // Required in Production, but not used: the in-memory database replaces it.
-        ["ConnectionStrings:Comanda"] = $"Data Source={Path.Combine(Path.GetTempPath(), "unused.db")}"
+        ["ConnectionStrings:Comanda"] = $"Data Source={Path.Combine(Path.GetTempPath(), "unused.db")}",
+        // Required in Production. Accepts every address: only AllowedIpsTests restricts it.
+        ["AllowedIps"] = "0.0.0.0/0,::/0"
     };
 
     public LogCollector Logs { get; } = new();

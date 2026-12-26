@@ -4,6 +4,8 @@
 
 ## Endpoints principais
 
+Em produção, todas as rotas exigem um [IP permitido](producao.md#restringir-o-acesso-por-ip). As outras redes recebem **403**.
+
 ### Autenticação
 
 | Rota | Quem pode usar |

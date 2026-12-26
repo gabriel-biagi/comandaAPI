@@ -13,6 +13,7 @@ Em produção os User Secrets não são carregados. Defina as variáveis de ambi
 | `Admin__Username` | Sim | Usuário administrador inicial |
 | `Admin__Password` | Sim | Senha do administrador inicial |
 | `ConnectionStrings__Comanda` | Sim | Caminho completo do banco, ex.: `Data Source=C:\comanda\comanda.db` ou `Data Source=/var/lib/comanda/comanda.db` |
+| `AllowedIps` | Sim | IPs que podem acessar o sistema, separados por vírgula. Veja [Restringir o acesso por IP](#restringir-o-acesso-por-ip) |
 | `JWT__ValidIssuer` | Não | Substitui o emissor do `appsettings.json` |
 | `JWT__ValidAudience` | Não | Substitui a audiência do `appsettings.json` |
 | `LoginRateLimit__MaxAttempts` | Não | Tentativas de login por IP em cada período. Padrão: 10 |
@@ -39,12 +40,30 @@ No servidor, com as variáveis definidas, execute o `efbundle` dentro da pasta p
 
 A API precisa ser acessada por **HTTPS**: fora do ambiente de desenvolvimento, os cookies de autenticação são enviados apenas em conexões seguras.
 
+## Restringir o acesso por IP
+
+Só os IPs em `AllowedIps` acessam o sistema. As outras redes não abrem nem a tela de login e recebem uma mensagem com o próprio IP. Quem está na lista ainda precisa entrar com usuário e senha.
+
+```text
+AllowedIps=203.0.113.10,198.51.100.7
+```
+
+- **IP público:** é o da internet do local, não o do aparelho no Wi-Fi (como `192.168.0.10`).
+- **Faixa:** `203.0.113.0/24` libera de `203.0.113.0` a `203.0.113.255`. Use se o provedor trocar o IP com frequência.
+- **IPv6:** um endereço sem faixa libera toda a rede `/64` dele, porque os aparelhos trocam o final do endereço.
+
+Para descobrir o IP de uma rede, abra o sistema por ela: a mensagem de bloqueio mostra o IP a acrescentar. Faça o mesmo se o provedor trocar o IP. Se a rede tiver IPv4 e IPv6, pode ser preciso acrescentar os dois. A mudança vale depois de reiniciar a API.
+
+Confira depois de publicar:
+
+1. Pelo Wi-Fi liberado, a tela de login abre.
+2. Pelo 4G, com o Wi-Fi desligado, aparece a mensagem de bloqueio com um IP **diferente** do IP do Wi-Fi.
+
+Se o IP for o mesmo nas duas redes, há um proxy na frente da API e ela está recebendo o IP dele. **Não o acrescente à lista**, porque isso liberaria todo mundo: configure os proxies confiáveis (`ForwardedHeadersOptions.KnownProxies`). O cabeçalho `X-Forwarded-For` é ignorado, porque qualquer pessoa pode falsificá-lo.
+
 ## Conferir o limite de login
 
-O limite usa o IP da conexão e ignora o cabeçalho `X-Forwarded-For`, que qualquer pessoa pode falsificar. Se houver um proxy na frente da API, todos os acessos podem chegar com o IP dele e dividir o mesmo limite. Confira depois de publicar:
-
-1. Pelo Wi-Fi, erre o login com um usuário inexistente até aparecer o aviso de muitas tentativas.
-2. Pelo 4G, entre normalmente. Se o aviso também aparecer, a API está recebendo o IP do proxy, e é preciso configurar os proxies confiáveis (`ForwardedHeadersOptions.KnownProxies`).
+O limite usa o mesmo IP da restrição de acesso, então a conferência acima vale para os dois. Para ver o limite funcionando, erre o login com um usuário inexistente até aparecer o aviso de muitas tentativas.
 
 A contagem fica na memória e zera quando a API reinicia.
 

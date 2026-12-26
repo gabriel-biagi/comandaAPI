@@ -66,7 +66,8 @@ public sealed class DatabasePathTests : IDisposable
                 ["GroqApiKey"] = "chave-falsa",
                 ["Admin:Username"] = "admin",
                 ["Admin:Password"] = "senha",
-                ["JWT:SecretKey"] = new string('x', 32)
+                ["JWT:SecretKey"] = new string('x', 32),
+                ["AllowedIps"] = "203.0.113.10"
             })
             .Build();
 

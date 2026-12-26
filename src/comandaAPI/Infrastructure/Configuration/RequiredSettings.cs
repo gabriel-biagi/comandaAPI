@@ -63,6 +63,20 @@ public static class RequiredSettings
                 @"(ex.: Data Source=C:\comanda\comanda.db ou Data Source=/var/lib/comanda/comanda.db).");
         }
 
+        // Without the list everyone would be accepted, so only Development may leave it out.
+        var allowedIps = configuration[AllowedIps.SettingKey];
+        if (string.IsNullOrWhiteSpace(allowedIps))
+        {
+            if (!environment.IsDevelopment())
+                errors.Add($"'{AllowedIps.SettingKey}' não foi configurado.");
+        }
+        else if (!AllowedIps.TryParse(allowedIps, out _))
+        {
+            errors.Add(
+                $"'{AllowedIps.SettingKey}' deve ter IPs completos ou faixas, separados por vírgula " +
+                "(ex.: 203.0.113.10,198.51.100.0/24).");
+        }
+
         if (errors.Count > 0)
         {
             throw new InvalidOperationException(

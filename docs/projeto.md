@@ -32,6 +32,7 @@
 - Renovação automática e rotação de Refresh Tokens
 - Persistência de Refresh Tokens com Entity Framework Core, apenas como hash
 - Bloqueio de conta por tentativas de login
+- Acesso restrito aos IPs permitidos
 - Limite de tentativas de login por IP
 - Encerramento de sessões em todos os aparelhos
 - Bootstrap automático do usuário `Admin` e das roles `Admin` e `Employee`

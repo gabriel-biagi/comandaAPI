@@ -13,8 +13,8 @@ public class RemoteIpFilter : IStartupFilter
     {
         app.Use((context, nextMiddleware) =>
         {
-            if (IPAddress.TryParse(context.Request.Headers[Header], out var address))
-                context.Connection.RemoteIpAddress = address;
+            context.Connection.RemoteIpAddress =
+                IPAddress.TryParse(context.Request.Headers[Header], out var address) ? address : IPAddress.Loopback;
 
             return nextMiddleware(context);
         });

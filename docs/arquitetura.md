@@ -15,7 +15,7 @@ flowchart LR
     end
 
     subgraph api["ComandaAPI"]
-        pipeline["Limite de login, autenticação<br/>e tratamento de erros"]
+        pipeline["IPs permitidos, limite de login,<br/>autenticação e tratamento de erros"]
         auth["AuthController"]
         comanda["ComandaController"]
         token["TokenService"]
@@ -119,7 +119,7 @@ comandaAPI/
 │       │   └── Interfaces/
 │       │
 │       ├── Infrastructure/
-│       │   ├── Configuration/           # Validação das configurações e limite de login
+│       │   ├── Configuration/           # Validação das configurações, IPs permitidos e limite de login
 │       │   ├── Data/
 │       │   │   ├── Context/
 │       │   │   ├── Entities/

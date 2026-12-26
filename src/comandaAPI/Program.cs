@@ -111,6 +111,9 @@ using (var scope = app.Services.CreateScope())
         configuration);
 }
 
+// Must run before everything else: a blocked network does not even receive the login page.
+app.UseAllowedIps();
+
 // Blocks inline and third-party scripts on the frontend, so injected content cannot run.
 const string contentSecurityPolicy =
     "default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";

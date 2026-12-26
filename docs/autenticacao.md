@@ -31,6 +31,7 @@ Novos tokens + rotação do Refresh Token
 - Tokens armazenados em cookies `HttpOnly`
 - Refresh Tokens persistidos no SQLite apenas como hash SHA-256
 - Rotação do Refresh Token após utilização
+- Em produção, só os [IPs permitidos](producao.md#restringir-o-acesso-por-ip) acessam o sistema, inclusive a tela de login. Os outros recebem **403**
 - Conta bloqueada por **5 minutos** após **5 senhas erradas**; sessões já abertas continuam funcionando
 - Até **10 tentativas de login em 15 minutos por IP**, certas ou erradas. Aparelhos no mesmo Wi-Fi contam juntos. Acima disso, a API responde **429** e registra o IP no log; sessões já abertas continuam funcionando
 - Logout e troca de senha encerram as sessões do usuário em **todos os aparelhos**
